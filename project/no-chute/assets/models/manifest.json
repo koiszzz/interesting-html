@@ -1,0 +1,429 @@
+{
+  "version": 5,
+  "blender_version": "5.3.1",
+  "coordinate_system": "glTF 2.0 Y-up (right=+X, up=+Y, forward=-Z)",
+  "image_format": "WEBP (quality 86-88)",
+  "assets": {
+    "pack": {
+      "batch": "batch1_hero",
+      "glb": "assets/models/pack.glb",
+      "blend": "assets/blend/pack.blend",
+      "description": "Hero red parachute pack with top grab handle, beacon, chevron & ribbon eyelet",
+      "size_kb": 771.5,
+      "material_count": 5,
+      "materials": [
+        "PackWebbingDark",
+        "PackHardwareMetal",
+        "PackBeaconEmissive",
+        "PackChevronWhite",
+        "PackCorduraRed"
+      ],
+      "texture_count": 12,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [
+        "BeaconAnchor",
+        "GrabAnchor",
+        "RibbonAnchor"
+      ],
+      "header_valid": true
+    },
+    "pilot": {
+      "batch": "batch1_hero",
+      "glb": "assets/models/pilot.glb",
+      "blend": "assets/blend/pilot.blend",
+      "description": "Seamless anatomical rigged wingsuit pilot (45 bones, morph wings, panoramic visor, empty cradle)",
+      "size_kb": 3484.1,
+      "material_count": 13,
+      "materials": [
+        "PilotBoot",
+        "PilotSole",
+        "PilotTrimGold",
+        "PilotGlove",
+        "PilotBuckleMetal",
+        "PilotHarness",
+        "PilotPanelWhite",
+        "PilotHelmet",
+        "PilotVisor",
+        "PilotVisorRim",
+        "PilotSuitBlue",
+        "PilotWingPanel",
+        "PilotSuitSolid"
+      ],
+      "texture_count": 33,
+      "bone_count": 45,
+      "morph_targets": {
+        "Wingsuit_Wings": [
+          "Wings_Inflated",
+          "Wings_Draped",
+          "Wings_FlutterA",
+          "Wings_FlutterB"
+        ]
+      },
+      "parts_and_anchors": [
+        "BackPackMount"
+      ],
+      "header_valid": true
+    },
+    "canopy": {
+      "batch": "batch1_hero",
+      "glb": "assets/models/canopy.glb",
+      "blend": "assets/blend/canopy.blend",
+      "description": "9-cell ram-air canopy with cascade lines, yellow toggles & deploy/crumple morphs",
+      "size_kb": 1312.4,
+      "material_count": 5,
+      "materials": [
+        "CanopyLine",
+        "CanopyRiser",
+        "CanopyToggleYellow",
+        "CanopyFabric",
+        "CanopyBaffle"
+      ],
+      "texture_count": 6,
+      "bone_count": 0,
+      "morph_targets": {
+        "Canopy_Skin": [
+          "Deploy_Collapsed",
+          "Deploy_CenterOnly",
+          "Landed_Crumpled",
+          "Brake_Flare"
+        ]
+      },
+      "parts_and_anchors": [
+        "Toggle_L",
+        "Toggle_R"
+      ],
+      "header_valid": true
+    },
+    "exit_plane": {
+      "batch": "batch1_hero",
+      "glb": "assets/models/exit_plane.glb",
+      "blend": "assets/blend/exit_plane.blend",
+      "description": "Cargo plane ramp interior with hydraulic struts, green caged exit lamps & hazard lip",
+      "size_kb": 595.9,
+      "material_count": 9,
+      "materials": [
+        "ExitHullOlive",
+        "CabinLampWarm",
+        "ExitDarkMetal",
+        "ExitCargoCrate",
+        "ExitDeckFloor",
+        "ExitHazardStrip",
+        "ExitChromeRod",
+        "ExitLampGreen",
+        "ExitRibTan"
+      ],
+      "texture_count": 18,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [
+        "ExitThresholdAnchor"
+      ],
+      "header_valid": true
+    },
+    "pickup_plane": {
+      "batch": "batch1_hero",
+      "glb": "assets/models/pickup_plane.glb",
+      "blend": "assets/blend/pickup_plane.blend",
+      "description": "Twin-prop high-wing utility pickup aircraft with Prop_L/Prop_R discs & HookAnchor",
+      "size_kb": 248.6,
+      "material_count": 7,
+      "materials": [
+        "PickupDarkMetal",
+        "PickupCreamHull",
+        "PickupSlateNavy",
+        "PickupAmberStripe",
+        "PickupGlass",
+        "PickupTire",
+        "PickupPropDisc"
+      ],
+      "texture_count": 10,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [
+        "HookAnchor",
+        "Prop_L",
+        "Prop_R"
+      ],
+      "header_valid": true
+    },
+    "fjord_rock_kit": {
+      "batch": "batch2_fjord",
+      "glb": "assets/models/fjord_rock_kit.glb",
+      "blend": "assets/blend/fjord_rock_kit.blend",
+      "description": "3 sculpted gneiss/moss cliff pieces (Cliff_Ledge_Hero, Cliff_Buttress_Tall, Cliff_Overhang_Crag)",
+      "size_kb": 2071.8,
+      "material_count": 3,
+      "materials": [
+        "FjordRockGneiss",
+        "FjordRockMoss",
+        "WharfWeatheredTimber"
+      ],
+      "texture_count": 9,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [
+        "Cliff_Buttress_Tall",
+        "Cliff_Ledge_Hero",
+        "Cliff_Overhang_Crag",
+        "Fjord_CliffTerrace",
+        "Fjord_TimberWharf"
+      ],
+      "header_valid": true
+    },
+    "fjord_stone_arch": {
+      "batch": "batch2_fjord",
+      "glb": "assets/models/fjord_stone_arch.glb",
+      "blend": "assets/blend/fjord_stone_arch.blend",
+      "description": "Organic vaulted coastal stone arch (~68m span) + low-poly Fjord_StoneArch_Col for Jolt",
+      "size_kb": 1236.6,
+      "material_count": 2,
+      "materials": [
+        "FjordRockGneiss",
+        "FjordRockMoss"
+      ],
+      "texture_count": 6,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [
+        "Fjord_StoneArch",
+        "Fjord_StoneArch_Col"
+      ],
+      "header_valid": true
+    },
+    "fjord_portaledge": {
+      "batch": "batch2_fjord",
+      "glb": "assets/models/fjord_portaledge.glb",
+      "blend": "assets/blend/fjord_portaledge.blend",
+      "description": "Alpine amber-gold hanging portaledge tent with haul bags, glowing window & +14m climbing ropes",
+      "size_kb": 261.6,
+      "material_count": 6,
+      "materials": [
+        "PortaledgeCharcoal",
+        "PortaledgeHaulBag",
+        "PortaledgeAluminum",
+        "PortaledgeAmber",
+        "PortaledgeRope",
+        "PortaledgeLanternWarm"
+      ],
+      "texture_count": 9,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [],
+      "header_valid": true
+    },
+    "fjord_fishing_boat": {
+      "batch": "batch2_fjord",
+      "glb": "assets/models/fjord_fishing_boat.glb",
+      "blend": "assets/blend/fjord_fishing_boat.blend",
+      "description": "Nordic coastal white/navy fishing trawler with wheelhouse, mast, radar, amber buoy & crates",
+      "size_kb": 370.8,
+      "material_count": 7,
+      "materials": [
+        "BoatWhiteHull",
+        "BoatNavyTrim",
+        "BoatTeakDeck",
+        "BoatDarkRubber",
+        "BoatBuoyAmber",
+        "BoatSteel",
+        "BoatGlass"
+      ],
+      "texture_count": 9,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [],
+      "header_valid": true
+    },
+    "fjord_village_kit": {
+      "batch": "batch2_fjord",
+      "glb": "assets/models/fjord_village_kit.glb",
+      "blend": "assets/blend/fjord_village_kit.blend",
+      "description": "5 modular village assets (House_Ochre, House_Slate, House_Timber, Wooden_Pier, Meadow_Fence)",
+      "size_kb": 715.8,
+      "material_count": 8,
+      "materials": [
+        "HouseOchreTimber",
+        "HouseWeatheredTimber",
+        "NordicSlateRoof",
+        "HouseStonePlinth",
+        "HouseCreamTrim",
+        "HouseWindowDark",
+        "HouseWindowWarm",
+        "HouseSlateBlueTimber"
+      ],
+      "texture_count": 15,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [
+        "House_Ochre",
+        "House_Slate",
+        "House_Timber",
+        "Meadow_Fence",
+        "Wooden_Pier"
+      ],
+      "header_valid": true
+    },
+    "fjord_foliage_kit": {
+      "batch": "batch2_fjord",
+      "glb": "assets/models/fjord_foliage_kit.glb",
+      "blend": "assets/blend/fjord_foliage_kit.blend",
+      "description": "4 modular foliage assets (Pine_Tall, Pine_Medium, Meadow_Birch, Cliff_Tuft)",
+      "size_kb": 314.7,
+      "material_count": 4,
+      "materials": [
+        "BirchLeaves",
+        "BirchBark",
+        "PineBark",
+        "SpruceNeedles"
+      ],
+      "texture_count": 12,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [
+        "Cliff_Tuft",
+        "Meadow_Birch",
+        "Pine_Medium",
+        "Pine_Tall"
+      ],
+      "header_valid": true
+    },
+    "fjord_sheep": {
+      "batch": "batch2_fjord",
+      "glb": "assets/models/fjord_sheep.glb",
+      "blend": "assets/blend/fjord_sheep.blend",
+      "description": "2 grazing meadow sheep poses (Sheep_Standing, Sheep_Grazing) with puffy wool PBR",
+      "size_kb": 213.4,
+      "material_count": 2,
+      "materials": [
+        "SheepCharcoalFace",
+        "SheepWoolFleece"
+      ],
+      "texture_count": 3,
+      "bone_count": 0,
+      "morph_targets": {},
+      "parts_and_anchors": [
+        "Sheep_Grazing",
+        "Sheep_Standing"
+      ],
+      "header_valid": true
+    },
+    "landing_gear": {
+      "batch": "batch1_hero",
+      "glb": "assets/models/landing_gear.glb",
+      "blend": "assets/blend/landing_gear.blend",
+      "description": "Stunt inflatable airbag cushion (Cushion_Compressed morph), 4-tower deceleration catch net (Net_Sagged morph), windsock & beacon pod",
+      "size_kb": 755.0,
+      "bone_count": 0,
+      "morph_targets": {
+        "Landing_Airbag": [
+          "Cushion_Compressed"
+        ],
+        "Landing_CatchNet": [
+          "Net_Sagged"
+        ]
+      },
+      "parts_and_anchors": [
+        "Landing_Airbag",
+        "Landing_CatchNet",
+        "Landing_Windsock",
+        "Landing_BeaconPod"
+      ],
+      "header_valid": true
+    },
+    "canyon_kit": {
+      "batch": "batch3_routes",
+      "glb": "assets/models/canyon_kit.glb",
+      "blend": "assets/blend/canyon_kit.blend",
+      "description": "Route 02 Canyon kit: locomotive, ochre/teal boxcars, truss bridge, sculpted full-width tunnel headwall, sandstone spire, mesa butte, track embankment & distant mesa",
+      "size_kb": 1619.5,
+      "parts_and_anchors": [
+        "Canyon_Locomotive",
+        "Canyon_TrainCar_Ochre",
+        "Canyon_TrainCar_Teal",
+        "Canyon_TrussBridge",
+        "Canyon_TunnelPortal",
+        "Canyon_SandstoneSpire",
+        "Canyon_BoulderCluster",
+        "Canyon_MesaButte",
+        "Canyon_TrackEmbankment",
+        "Canyon_DistantMesa"
+      ],
+      "header_valid": true
+    },
+    "storm_kit": {
+      "batch": "batch3_routes",
+      "glb": "assets/models/storm_kit.glb",
+      "blend": "assets/blend/storm_kit.blend",
+      "description": "Route 03 Storm kit: lighthouse islet w/ integrated basalt rescue shelf, aircraft carrier w/ safety nets & lifeboats, escort ship, skerry rocks & horizon island",
+      "size_kb": 816.2,
+      "parts_and_anchors": [
+        "Storm_Lighthouse",
+        "Storm_Carrier",
+        "Storm_EscortShip",
+        "Storm_SkerryRocks",
+        "Storm_HorizonIsland"
+      ],
+      "header_valid": true
+    },
+    "city_kit": {
+      "batch": "batch3_routes",
+      "glb": "assets/models/city_kit.glb",
+      "blend": "assets/blend/city_kit.blend",
+      "description": "Route 04 City kit: 4 architectural skyscrapers (Supertall, Diagrid, ArtDeco, Cantilever), arch bridge, skylight, podium, dinner terrace, streetlamp, sedan, SUV & canal barge",
+      "size_kb": 1693.6,
+      "parts_and_anchors": [
+        "City_Tower_Supertall",
+        "City_Tower_Diagrid",
+        "City_Tower_ArtDeco",
+        "City_Tower_Cantilever",
+        "City_ArchBridge",
+        "City_GlassSkylight",
+        "City_AtriumPodium",
+        "City_DinnerTerrace",
+        "City_GuestHead",
+        "City_Streetlamp",
+        "City_Car_Sedan",
+        "City_Car_SUV",
+        "City_WaterfrontBarge"
+      ],
+      "header_valid": true
+    },
+    "glacier_kit": {
+      "batch": "batch3_routes",
+      "glb": "assets/models/glacier_kit.glb",
+      "blend": "assets/blend/glacier_kit.blend",
+      "description": "Route 05 Glacier kit: cerulean ice wall, continuous lofted ice shelf, serac shard cluster, frost-dusted moraine rocks, ice chunks & geodesic basecamp tent",
+      "size_kb": 547.4,
+      "parts_and_anchors": [
+        "Glacier_IceWall",
+        "Glacier_IceShard",
+        "Glacier_BasecampTent",
+        "Glacier_IceShelf",
+        "Glacier_MoraineRocks",
+        "Glacier_IceChunk"
+      ],
+      "header_valid": true
+    },
+    "sinkhole_kit": {
+      "batch": "batch3_routes",
+      "glb": "assets/models/sinkhole_kit.glb",
+      "blend": "assets/blend/sinkhole_kit.blend",
+      "description": "Route 06 Sinkhole kit: branching emergent jungle tree, coconut palm, gliding seabird, mossy overhang rim w/ vines, karst ledge balcony, cenote island & timber rim deck",
+      "size_kb": 941.4,
+      "parts_and_anchors": [
+        "Sinkhole_Palm",
+        "Sinkhole_JungleTree",
+        "Sinkhole_Bird",
+        "Sinkhole_RockRim",
+        "Sinkhole_KarstLedge",
+        "Sinkhole_CenoteIsland",
+        "Sinkhole_RimDeck"
+      ],
+      "header_valid": true
+    }
+  },
+  "batch1_size_mb": 7.0,
+  "batch2_size_mb": 5.06,
+  "batch3_size_mb": 5.49,
+  "total_size_mb": 17.55
+}

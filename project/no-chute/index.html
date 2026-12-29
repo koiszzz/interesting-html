@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#0c1721">
+  <title>NO CHUTE</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c1721'/%3E%3Cpath d='M12 18L32 34L52 18L52 28L32 44L12 28Z' fill='%23ef4723'/%3E%3Cpath d='M12 31L32 47L52 31L52 40L32 56L12 40Z' fill='%23ef4723' opacity='0.85'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/loaders/GLTFLoader.js": "./vendor/GLTFLoader.js",
+        "jolt-physics": "./vendor/jolt-physics.wasm.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="NO CHUTE 3D wingsuit game"></canvas>
+
+  <!-- Minimal In-Flight HUD: pause button + falling altitude number (ONLY visible after catch) -->
+  <div id="hud" class="hud hidden">
+    <button id="btn-pause" class="hud-pause" type="button" aria-label="Pause">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+        <rect x="6" y="4" width="4.5" height="16" rx="1"/>
+        <rect x="13.5" y="4" width="4.5" height="16" rx="1"/>
+      </svg>
+    </button>
+    <div id="hud-alt" class="hud-alt hidden" aria-live="off">
+      <span id="hud-alt-val">0</span><span class="hud-alt-unit">m</span>
+    </div>
+    <aside id="hud-telemetry" class="hud-telemetry hidden" aria-label="Altitude and descent monitor">
+      <div class="hud-alt-track" aria-hidden="true">
+        <div id="hud-alt-bar" class="hud-alt-bar"></div>
+      </div>
+      <div class="hud-mon-body">
+        <div class="hud-mon-row hud-mon-primary">
+          <span class="hud-mon-label">ALT</span>
+          <strong id="hud-mon-alt">0 m</strong>
+        </div>
+        <div class="hud-mon-row">
+          <span class="hud-mon-label">V/S</span>
+          <strong id="hud-mon-vs">↓ 0.0 m/s</strong>
+        </div>
+        <div class="hud-mon-row">
+          <span class="hud-mon-label">SPD</span>
+          <strong id="hud-mon-spd">0 km/h</strong>
+        </div>
+        <div class="hud-mon-row hud-mon-foot">
+          <span id="hud-mon-mode" class="hud-mon-mode">GLIDE</span>
+          <span id="hud-mon-lz" class="hud-mon-lz">LZ —</span>
+        </div>
+      </div>
+    </aside>
+    <div id="hud-prompt" class="hud-prompt hidden"></div>
+    <div id="hud-slow" class="hud-slow hidden">0.25×</div>
+  </div>
+
+  <!-- Seamless Post-Landing Record Stamp (shown while pickup plane returns) -->
+  <div id="landing-banner" class="landing-banner hidden">
+    <div id="landing-height" class="landing-height">14 m</div>
+    <div id="landing-sub" class="landing-sub"></div>
+    <div id="landing-route" class="landing-route"></div>
+  </div>
+
+  <!-- White-out Crash/Reset Veil -->
+  <div id="white-flash" class="white-flash"></div>
+
+  <!-- Start Screen over Living 3D Game -->
+  <section id="title-screen" class="title-screen" aria-label="NO CHUTE start screen">
+    <div class="title-top">
+      <div class="logo-lockup" aria-label="NO CHUTE">
+        <div class="logo-row">
+          <span class="logo-word">NO</span>
+          <svg class="logo-chevrons" viewBox="0 0 88 74" aria-hidden="true">
+            <path d="M8 6L44 34L80 6L80 24L44 52L8 24Z" fill="#ef4723"/>
+            <path d="M8 29L44 57L80 29L80 46L44 74L8 46Z" fill="#ef4723"/>
+          </svg>
+        </div>
+        <div class="logo-word logo-word-2">CHUTE</div>
+      </div>
+      <p class="title-tagline">Catch the pack. Pull as low as you dare.</p>
+    </div>
+
+    <div class="title-bottom">
+      <button id="btn-play" class="btn-play" type="button">
+        <span>PLAY</span>
+        <span class="btn-arrow" aria-hidden="true">→</span>
+      </button>
+      <div class="title-pills">
+        <button id="btn-open-gear" class="pill-btn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/></svg>
+          <span>Gear</span>
+        </button>
+        <button id="btn-open-routes" class="pill-btn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
+          <span>Routes</span>
+        </button>
+        <button id="btn-open-controls" class="pill-btn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="4"/><path d="M7 12h4M9 10v4M15.5 11h.01M17.5 13h.01"/></svg>
+          <span>Controls</span>
+        </button>
+        <button id="btn-open-settings" class="pill-btn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>
+          <span>Settings</span>
+        </button>
+      </div>
+      <div class="title-best">
+        <span class="best-dot" aria-hidden="true"></span>
+        <span>Best opening</span>
+        <strong id="title-best-val">— m</strong>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause Overlay -->
+  <section id="pause-screen" class="modal-backdrop hidden" aria-label="Paused">
+    <div class="modal-card modal-compact">
+      <div class="modal-head">
+        <h2>Paused</h2>
+        <span id="pause-route-tag" class="modal-tag">01 / FJORD</span>
+      </div>
+      <div class="pause-actions">
+        <button id="btn-resume" class="btn-play" type="button"><span>RESUME</span><span class="btn-arrow">→</span></button>
+        <button id="btn-restart-route" class="pill-btn wide" type="button">Restart Jump</button>
+        <button id="btn-pause-settings" class="pill-btn wide" type="button">Settings</button>
+        <button id="btn-back-title" class="pill-btn wide" type="button">Title Screen</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Gear Drawer (nothing is for sale) -->
+  <section id="modal-gear" class="modal-backdrop hidden" aria-label="Gear">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Gear</h2>
+        <button class="modal-close" data-close="modal-gear" type="button" aria-label="Close">×</button>
+      </div>
+      <p class="modal-note">Earned by landing jumps. Saved in your browser. Nothing is for sale.</p>
+      <div id="gear-list" class="gear-grid"></div>
+    </div>
+  </section>
+
+  <!-- Routes Drawer -->
+  <section id="modal-routes" class="modal-backdrop hidden" aria-label="Routes">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Six Routes</h2>
+        <button class="modal-close" data-close="modal-routes" type="button" aria-label="Close">×</button>
+      </div>
+      <div id="routes-list" class="routes-grid"></div>
+    </div>
+  </section>
+
+  <!-- Controls Drawer -->
+  <section id="modal-controls" class="modal-backdrop hidden" aria-label="Controls">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Controls</h2>
+        <button class="modal-close" data-close="modal-controls" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="controls-table">
+        <div class="ctrl-row"><span>Bank left / right</span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></div>
+        <div class="ctrl-row"><span>Dive · Hold for vertical drop / Canopy steep drop</span><kbd>S</kbd> or <kbd>↓</kbd></div>
+        <div class="ctrl-row"><span>Flat glide / Flare</span><kbd>W</kbd> or <kbd>↑</kbd></div>
+        <div class="ctrl-row"><span>Barrel roll</span><kbd>Space</kbd></div>
+        <div class="ctrl-row"><span>Reach &amp; grab pack</span><kbd>B</kbd></div>
+        <div class="ctrl-row"><span>Open parachute</span><kbd>E</kbd></div>
+        <div class="ctrl-row"><span>Quarter-speed inspection (0.25×)</span><kbd>T</kbd></div>
+        <div class="ctrl-row"><span>Pause</span><kbd>Esc</kbd> or <kbd>P</kbd></div>
+        <div class="ctrl-row"><span>Gamepad</span><span class="ctrl-sub">Left stick steer · A roll · X/B reach · Y/RB pull</span></div>
+        <div class="ctrl-row"><span>Touch</span><span class="ctrl-sub">Left thumb pad steer · Right button GRAB / PULL</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings Drawer -->
+  <section id="modal-settings" class="modal-backdrop hidden" aria-label="Settings">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Settings</h2>
+        <button class="modal-close" data-close="modal-settings" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="settings-list">
+        <label class="setting-row">
+          <span>
+            <strong>Less movement</strong>
+            <small>Reduces camera bank lean, FOV swing, shake &amp; edge blur.</small>
+          </span>
+          <input id="opt-reduced-motion" type="checkbox">
+        </label>
+        <label class="setting-row">
+          <span>
+            <strong>Invert pitch</strong>
+            <small>Swap Up/Down for dive and flare.</small>
+          </span>
+          <input id="opt-invert-pitch" type="checkbox">
+        </label>
+        <label class="setting-row">
+          <span>
+            <strong>Quarter-speed (0.25×)</strong>
+            <small>Inspect wing flutter, hand IK &amp; contact alignment.</small>
+          </span>
+          <input id="opt-slow-mo" type="checkbox">
+        </label>
+        <label class="setting-row">
+          <span>
+            <strong>Graphics quality</strong>
+            <small>Adjust shadows, grass density &amp; post-processing.</small>
+          </span>
+          <select id="opt-quality">
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>
+            <strong>Master volume</strong>
+            <small>Music, deep wind, suit flutter &amp; heartbeat.</small>
+          </span>
+          <input id="opt-volume" type="range" min="0" max="1" step="0.05" value="0.75">
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <!-- Two-Thumb Touch Controls (shown on touch or compact viewports during flight) -->
+  <div id="touch-ui" class="touch-ui hidden" aria-hidden="true">
+    <div id="touch-stick" class="touch-stick">
+      <span class="stick-arrow up">∧</span>
+      <span class="stick-arrow down">∨</span>
+      <span class="stick-arrow left">‹</span>
+      <span class="stick-arrow right">›</span>
+      <div id="touch-knob" class="touch-knob"></div>
+    </div>
+    <div class="touch-right">
+      <button id="touch-roll" class="touch-pill" type="button">ROLL</button>
+      <button id="touch-action" class="touch-action" type="button">
+        <svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="14" cy="14" r="10"/>
+          <path d="M14 4c3 3 3 17 0 20M14 4c-3 3-3 17 0 20M4 14h20"/>
+        </svg>
+        <span id="touch-action-label">GRAB</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Brief Loading Indicator while Jolt WASM initializes -->
+  <div id="boot-loader" class="boot-loader">
+    <svg viewBox="0 0 88 74" width="44" height="37" aria-hidden="true">
+      <path d="M8 6L44 34L80 6L80 24L44 52L8 24Z" fill="#ef4723"/>
+      <path d="M8 29L44 57L80 29L80 46L44 74L8 46Z" fill="#ef4723"/>
+    </svg>
+    <div id="boot-status">Preparing jump…</div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
