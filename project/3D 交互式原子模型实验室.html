@@ -1,0 +1,2010 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 交互式原子模型实验室 · 118全元素课本周期表</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js & OrbitControls CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans SC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050814;
+      color: #e2e8f0;
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      background: radial-gradient(circle at 50% 45%, #0f1b38 0%, #070c1c 55%, #03050c 100%);
+    }
+    .glass-panel {
+      background: rgba(11, 18, 36, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.68);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.55); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+
+    .spin-box {
+      width: 23px;
+      height: 23px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 5px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(15, 23, 42, 0.85);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: -1px;
+      transition: all 0.2s ease;
+    }
+    .subshell-row { transition: all 0.18s ease; }
+    .subshell-row:hover {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .subshell-row.active-subshell {
+      background: rgba(251, 191, 36, 0.16);
+      border-color: rgba(251, 191, 36, 0.65);
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.18);
+    }
+    .mode-btn.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+      border-color: rgba(125, 211, 252, 0.55);
+      box-shadow: 0 0 16px rgba(37, 99, 235, 0.4);
+    }
+    .quick-el-btn.active {
+      background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+      color: #ffffff;
+      border-color: #7dd3fc;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .nucleus-badge-pulse { animation: pulseGlow 2.4s infinite; }
+
+    /* Classic Textbook 18-Column Periodic Table Grid */
+    .pt-textbook-grid {
+      display: grid;
+      grid-template-columns: 34px repeat(18, minmax(56px, 1fr));
+      gap: 3px;
+      min-width: 1080px;
+    }
+    .pt-tile {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4px 5px;
+      min-height: 64px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.2s ease, filter 0.2s ease;
+      cursor: pointer;
+    }
+    .pt-tile:hover {
+      transform: translateY(-2px) scale(1.05);
+      z-index: 15;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+    }
+    .pt-tile.pt-selected {
+      box-shadow: 0 0 0 2px #ffffff, 0 0 18px rgba(56, 189, 248, 0.85);
+      z-index: 12;
+    }
+    .pt-tile.pt-dimmed {
+      opacity: 0.2;
+      filter: grayscale(0.7);
+    }
+    /* Metal / Nonmetal Classic Staircase Border (B, Si, As, Te, At) */
+    .stair-lb {
+      border-left: 2.5px solid #fbbf24 !important;
+      border-bottom: 2.5px solid #fbbf24 !important;
+    }
+    .filter-pill.active {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #ffffff;
+      border-color: #fde68a;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
+    }
+    .shell-hud-pill {
+      transition: all 0.18s ease;
+    }
+    .shell-hud-pill:hover {
+      transform: translateY(-1px);
+      background: rgba(30, 41, 59, 0.9);
+    }
+    .shell-hud-pill.active-pill {
+      background: rgba(254, 240, 138, 0.2);
+      border-color: #fde047 !important;
+      color: #fef9c3 !important;
+      box-shadow: 0 0 14px rgba(253, 224, 71, 0.45);
+    }
+    .outer-toggle-btn.active-outer {
+      background: linear-gradient(135deg, #f59e0b, #eab308) !important;
+      color: #0f172a !important;
+      border-color: #fef08a !important;
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.55);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Floating Active-Selection Banner (Top-Center) -->
+  <div id="selection-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
+    <div class="glass-panel rounded-full px-4 py-1.5 border border-yellow-300/60 shadow-[0_0_24px_rgba(253,224,71,0.35)] flex items-center gap-3 bg-slate-900/90">
+      <span class="w-2.5 h-2.5 rounded-full bg-yellow-300 shadow-[0_0_10px_#fde047] animate-pulse"></span>
+      <span id="selection-banner-text" class="text-xs font-semibold text-yellow-100 whitespace-nowrap"></span>
+      <button id="banner-reset-btn" class="px-2.5 py-0.5 rounded-full bg-yellow-400/20 hover:bg-yellow-400/35 border border-yellow-300/50 text-[11px] font-semibold text-yellow-200 cursor-pointer transition">
+        恢复全部
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Navigation & Quick Element Bar -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & Current Element Badge -->
+    <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div id="header-symbol-box" class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500/30 to-indigo-600/40 border border-sky-400/40 flex flex-col items-center justify-center leading-none">
+        <span id="header-z" class="text-[10px] text-sky-300 font-semibold">6</span>
+        <span id="header-symbol" class="text-lg font-bold text-white">C</span>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 id="header-name" class="text-sm sm:text-base font-bold text-white tracking-wide">碳 (Carbon)</h1>
+          <span id="header-category" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">非金属</span>
+        </div>
+        <p id="header-summary" class="text-[11px] text-slate-400 mt-0.5">碳-12 · 6质子 · 6中子 · 6电子 · 最外层 4e⁻</p>
+      </div>
+    </div>
+
+    <!-- Quick Element Selector + Textbook Periodic Table Button -->
+    <div class="glass-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 pointer-events-auto max-w-full overflow-x-auto">
+      <div id="quick-elements" class="flex items-center gap-1"></div>
+      <div class="w-px h-6 bg-slate-700/80 mx-1 shrink-0"></div>
+      <button id="open-ptable-btn" class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-100 border border-indigo-400/45 text-xs font-semibold transition cursor-pointer shadow-[0_0_12px_rgba(99,102,241,0.25)]">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+        <span>元素周期表 (118)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Floating Controls & Mode Switcher -->
+  <aside class="fixed left-3 top-20 z-20 flex flex-col gap-2.5 w-64 max-w-[calc(100vw-24px)] pointer-events-none">
+    <!-- 3D Visualization Mode Card -->
+    <div class="glass-panel rounded-2xl p-3 pointer-events-auto">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-semibold text-slate-300 tracking-wide">电子排布 3D 模式</span>
+        <span class="text-[10px] text-sky-400 bg-sky-500/10 px-1.5 py-0.5 rounded-md border border-sky-500/20">实时渲染</span>
+      </div>
+      <div class="grid grid-cols-1 gap-1.5">
+        <button data-mode="bohr" class="mode-btn active text-left px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-900/50 hover:bg-slate-800/70 transition cursor-pointer">
+          <div class="text-xs font-semibold">A. 玻尔壳层排布</div>
+          <div class="text-[10px] opacity-75">K~Q 7层轨道环与最外层价电子高亮</div>
+        </button>
+        <button data-mode="quantum" class="mode-btn text-left px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-900/50 hover:bg-slate-800/70 transition cursor-pointer">
+          <div class="text-xs font-semibold">B. 量子亚层轨道 (s/p/d/f)</div>
+          <div class="text-[10px] opacity-75">3D 球形/哑铃/四叶草空间排布</div>
+        </button>
+        <button data-mode="cloud" class="mode-btn text-left px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-900/50 hover:bg-slate-800/70 transition cursor-pointer">
+          <div class="text-xs font-semibold">C. 量子电子云</div>
+          <div class="text-[10px] opacity-75">随主量子数缩放的概率密度粒子云</div>
+        </button>
+      </div>
+
+      <!-- Bohr Specific View Toggle -->
+      <div id="bohr-view-options" class="mt-2.5 pt-2.5 border-t border-slate-700/60 flex items-center justify-between gap-1.5">
+        <span class="text-[11px] text-slate-400">壳层视角</span>
+        <div class="flex rounded-lg bg-slate-900/80 p-0.5 border border-slate-700/70">
+          <button id="view-3d-btn" class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-sky-600 text-white cursor-pointer transition">3D 立体</button>
+          <button id="view-2d-btn" class="px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-white cursor-pointer transition">平面视图</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Playback & Visual Controls -->
+    <div class="glass-panel rounded-2xl p-3 pointer-events-auto space-y-2.5">
+      <div class="flex items-center gap-1.5">
+        <button id="play-pause-btn" class="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-xs font-medium text-slate-100 transition cursor-pointer">
+          <span id="play-icon">⏸</span>
+          <span id="play-text">暂停动画</span>
+        </button>
+        <button id="reset-cam-btn" class="py-1.5 px-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-xs font-medium text-slate-200 transition cursor-pointer" title="重置相机视角">
+          重置视角
+        </button>
+      </div>
+
+      <!-- Speed Slider -->
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+          <span>轨道运动速度</span>
+          <span id="speed-val" class="text-sky-300 font-mono">1.0x</span>
+        </div>
+        <input id="speed-slider" type="range" min="0.1" max="3.0" step="0.1" value="1.0" class="w-full accent-sky-500 h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+      </div>
+
+      <!-- Toggles -->
+      <div class="space-y-1.5 pt-1">
+        <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+          <span>显示轨道参考线</span>
+          <input id="toggle-orbits" type="checkbox" checked class="accent-sky-500 w-3.5 h-3.5 rounded cursor-pointer" />
+        </label>
+        <button id="left-outer-highlight-btn" class="outer-toggle-btn w-full py-1.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <span>✨</span>
+          <span>高亮最外层活跃电子</span>
+        </button>
+      </div>
+
+      <!-- Quick Button to Inspect Nucleus -->
+      <button id="inspect-nucleus-btn" class="w-full py-1.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-200 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-rose-500 nucleus-badge-pulse"></span>
+        <span>查看原子核详情 (点击核体)</span>
+      </button>
+    </div>
+
+    <!-- Legend -->
+    <div class="glass-panel rounded-2xl px-3 py-2 pointer-events-auto">
+      <div class="grid grid-cols-2 gap-y-1.5 gap-x-2 text-[11px] text-slate-300">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_8px_#ef4444]"></span>
+          <span>质子 (p⁺)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-500 shadow-[0_0_8px_#3b82f6]"></span>
+          <span>中子 (n⁰)</span>
+        </div>
+        <div class="flex items-center gap-1.5 col-span-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#fffbeb] shadow-[0_0_10px_#fde047] border border-yellow-300"></span>
+          <span>选中高亮电子 (放大 + 白金光晕)</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Collapsible Energy Level & Orbital Diagram Panel -->
+  <aside id="energy-panel-wrapper" class="fixed right-3 top-20 bottom-12 z-20 flex items-start pointer-events-none">
+    <!-- Collapse Toggle Tab -->
+    <button id="toggle-energy-panel" class="pointer-events-auto mt-3 mr-1.5 glass-panel rounded-xl px-2 py-3 text-xs text-slate-300 hover:text-white hover:border-sky-400/50 transition cursor-pointer flex flex-col items-center gap-1" title="展开/收起能级面板">
+      <span id="collapse-arrow">▶</span>
+      <span class="[writing-mode:vertical-rl] tracking-widest text-[11px]">能级排布</span>
+    </button>
+
+    <!-- Main Energy Panel -->
+    <div id="energy-panel" class="glass-panel rounded-2xl w-80 sm:w-96 max-w-[calc(100vw-48px)] h-full flex flex-col pointer-events-auto transition-all duration-300 overflow-hidden">
+      <!-- Panel Header -->
+      <div class="p-3.5 border-b border-slate-700/60 shrink-0">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            电子能级与轨道排布
+            <span id="exception-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 font-medium">特例</span>
+          </h2>
+          <button id="clear-isolation-btn" class="hidden text-[11px] px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/40 hover:bg-amber-500/30 cursor-pointer transition">
+            取消隔离
+          </button>
+        </div>
+
+        <!-- Electron Configurations -->
+        <div class="mt-2.5 space-y-1.5 text-xs">
+          <div class="glass-card rounded-xl px-2.5 py-1.5">
+            <div class="text-[10px] text-slate-400">简写排布式 / 完整电子排布式</div>
+            <div id="config-short" class="font-mono text-amber-300 font-semibold mt-0.5 text-xs"></div>
+            <div id="config-full" class="font-mono text-slate-300 text-[11px] mt-0.5 break-words leading-relaxed"></div>
+          </div>
+
+          <!-- Outer & Valence Summary Cards -->
+          <div class="grid grid-cols-2 gap-1.5">
+            <div id="outer-electron-card" class="glass-card rounded-xl px-2.5 py-1.5 cursor-pointer hover:border-amber-400/60 transition flex flex-col justify-between" title="点击锁定高亮最外层活跃电子">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] text-slate-400">最外层电子数</span>
+                <span id="card-outer-badge" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/35">点击高亮</span>
+              </div>
+              <div id="outermost-count-text" class="font-mono text-amber-300 font-bold text-sm mt-0.5">4 e⁻</div>
+            </div>
+            <div class="glass-card rounded-xl px-2.5 py-1.5">
+              <div class="text-[10px] text-slate-400">价层活跃电子</div>
+              <div id="valence-subshells-text" class="font-mono text-sky-300 font-semibold text-xs mt-1 truncate">2s² 2p²</div>
+            </div>
+          </div>
+
+          <div class="glass-card rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+            <span class="text-[10px] text-slate-400 shrink-0">电子层 (K~Q)</span>
+            <div id="shell-counts" class="flex flex-wrap justify-end gap-1"></div>
+          </div>
+        </div>
+
+        <!-- Selected/Hovered Subshell Quantum Info -->
+        <div id="quantum-info-bar" class="mt-2 rounded-xl bg-sky-500/10 border border-sky-400/25 px-2.5 py-1.5 text-[11px] text-sky-200 flex items-center justify-between">
+          <span>悬停或点击下方亚层可与 3D 联动</span>
+          <span class="text-sky-400 font-mono">n, l</span>
+        </div>
+      </div>
+
+      <!-- Energy Level Staircase + Spin Boxes -->
+      <div class="flex-1 overflow-y-auto p-3 space-y-1.5" id="energy-levels-list"></div>
+
+      <!-- Footer note -->
+      <div class="px-3.5 py-2 border-t border-slate-700/60 text-[10px] text-slate-400 flex items-center justify-between shrink-0 bg-slate-900/40">
+        <span>遵循构造原理 · 洪特规则 · 泡利不相容</span>
+        <span class="text-sky-400">能量 ↑</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Nucleus Detail Floating Popup -->
+  <div id="nucleus-popup" class="hidden fixed left-1/2 top-24 -translate-x-1/2 z-30 w-80 sm:w-96 max-w-[calc(100vw-24px)] glass-panel rounded-2xl p-4 border-rose-400/40 shadow-[0_0_40px_rgba(239,68,68,0.22)]">
+    <div class="flex items-start justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500/30 to-blue-600/30 border border-rose-400/40 flex items-center justify-center">
+          <span id="nuc-symbol" class="text-lg font-bold text-white">C</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 id="nuc-title" class="text-sm font-bold text-white">碳原子核</h3>
+            <span id="nuc-isotope" class="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/30 font-mono">碳-12</span>
+          </div>
+          <p id="nuc-charge" class="text-[11px] text-slate-400 mt-0.5">核电荷数: +6 · 质量数 A = 12</p>
+        </div>
+      </div>
+      <button id="close-nucleus-popup" class="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-sm cursor-pointer transition">✕</button>
+    </div>
+
+    <div class="grid grid-cols-3 gap-2 mt-3.5">
+      <div class="rounded-xl bg-rose-500/15 border border-rose-500/30 p-2.5 text-center">
+        <div class="text-[11px] text-rose-300">质子数 (Z)</div>
+        <div id="nuc-protons" class="text-2xl font-bold text-rose-400 font-mono mt-0.5">6</div>
+      </div>
+      <div class="rounded-xl bg-blue-500/15 border border-blue-500/30 p-2.5 text-center">
+        <div class="text-[11px] text-blue-300">中子数 (N)</div>
+        <div id="nuc-neutrons" class="text-2xl font-bold text-blue-400 font-mono mt-0.5">6</div>
+      </div>
+      <div class="rounded-xl bg-slate-800/70 border border-slate-600/40 p-2.5 text-center">
+        <div class="text-[11px] text-slate-300">质量数 (A)</div>
+        <div id="nuc-mass" class="text-2xl font-bold text-white font-mono mt-0.5">12</div>
+      </div>
+    </div>
+
+    <div class="mt-3">
+      <div class="flex justify-between text-[11px] mb-1">
+        <span id="nuc-p-pct" class="text-rose-300">质子 50.0%</span>
+        <span id="nuc-n-pct" class="text-blue-300">中子 50.0%</span>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden flex">
+        <div id="nuc-p-bar" class="h-full bg-gradient-to-r from-rose-500 to-red-400 transition-all duration-500" style="width: 50%"></div>
+        <div id="nuc-n-bar" class="h-full bg-gradient-to-r from-blue-500 to-sky-400 transition-all duration-500" style="width: 50%"></div>
+      </div>
+    </div>
+
+    <p id="nuc-desc" class="text-[11px] text-slate-300 mt-3 leading-relaxed bg-slate-900/60 rounded-xl p-2.5 border border-slate-700/50"></p>
+  </div>
+
+  <!-- Bottom Interactive Hint & Energy Level Color Legend HUD -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none max-w-[calc(100vw-24px)]">
+    <!-- Dynamic Shell Energy Level Color Legend Bar -->
+    <div id="shell-legend-hud" class="glass-panel rounded-full px-3 py-1.5 flex items-center gap-1.5 pointer-events-auto overflow-x-auto max-w-full">
+      <span class="text-[10px] text-slate-400 font-semibold shrink-0 mr-0.5">能级图例:</span>
+      <div id="shell-legend-pills" class="flex items-center gap-1"></div>
+    </div>
+    <div class="glass-panel rounded-full px-4 py-1 text-[11px] text-slate-300 flex items-center gap-2 whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+      <span>提示：点击中央原子核查看质子/中子 · 点击能级图例或右侧亚层可放大高亮</span>
+    </div>
+  </div>
+
+  <!-- Classic Chinese Chemistry Textbook 18-Column Periodic Table Modal -->
+  <div id="ptable-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+    <div class="glass-panel rounded-2xl w-full max-w-[1360px] max-h-[94vh] flex flex-col overflow-hidden border-slate-600/50">
+      <!-- Modal Header -->
+      <div class="px-4 py-3 border-b border-slate-700/70 flex flex-wrap items-center justify-between gap-3 bg-slate-900/60">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white tracking-wide flex items-center gap-2">
+            <span>元素周期表</span>
+            <span class="text-xs font-normal px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30">标准课本 18 列长式 · 全 118 种元素</span>
+          </h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">点击任意元素切换 3D 原子模型 · 黄色折线为金属与非金属分界线</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input id="ptable-search" type="text" placeholder="搜索中文 / 符号 / 英文 / 1~118..." class="px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-600/70 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 w-52 sm:w-64" />
+          <button id="close-ptable-btn" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition">✕</button>
+        </div>
+      </div>
+
+      <!-- Outer Active Electron Quick Filter Bar -->
+      <div class="px-4 py-2 bg-slate-900/40 border-b border-slate-800 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span class="text-slate-400 mr-1 font-medium">按最外层电子数高亮筛选:</span>
+        <button data-outer="all" class="filter-pill active px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 cursor-pointer transition">全部</button>
+        <button data-outer="1" class="filter-pill px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-amber-400/50 cursor-pointer transition">1e⁻</button>
+        <button data-outer="2" class="filter-pill px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-amber-400/50 cursor-pointer transition">2e⁻</button>
+        <button data-outer="3" class="filter-pill px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-amber-400/50 cursor-pointer transition">3e⁻</button>
+        <button data-outer="4" class="filter-pill px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-amber-400/50 cursor-pointer transition">4e⁻</button>
+        <button data-outer="5" class="filter-pill px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-amber-400/50 cursor-pointer transition">5e⁻</button>
+        <button data-outer="6" class="filter-pill px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-amber-400/50 cursor-pointer transition">6e⁻</button>
+        <button data-outer="7" class="filter-pill px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-amber-400/50 cursor-pointer transition">7e⁻</button>
+        <button data-outer="8" class="filter-pill px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-amber-400/50 cursor-pointer transition">8e⁻/满层</button>
+      </div>
+
+      <!-- Textbook 18-Column Scrollable Grid -->
+      <div class="flex-1 overflow-auto p-3 sm:p-4">
+        <div id="ptable-textbook-container" class="pt-textbook-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. COMPLETE SCIENTIFIC DATASET: ALL 118 KNOWN ELEMENTS (1 H ~ 118 Og)
+    // =========================================================================
+    const AUFBAU_ORDER = [
+      { id: '1s', n: 1, l: 0, cap: 2 },
+      { id: '2s', n: 2, l: 0, cap: 2 },
+      { id: '2p', n: 2, l: 1, cap: 6 },
+      { id: '3s', n: 3, l: 0, cap: 2 },
+      { id: '3p', n: 3, l: 1, cap: 6 },
+      { id: '4s', n: 4, l: 0, cap: 2, overlap: '低于3d' },
+      { id: '3d', n: 3, l: 2, cap: 10 },
+      { id: '4p', n: 4, l: 1, cap: 6 },
+      { id: '5s', n: 5, l: 0, cap: 2, overlap: '低于4d' },
+      { id: '4d', n: 4, l: 2, cap: 10 },
+      { id: '5p', n: 5, l: 1, cap: 6 },
+      { id: '6s', n: 6, l: 0, cap: 2, overlap: '低于4f' },
+      { id: '4f', n: 4, l: 3, cap: 14 },
+      { id: '5d', n: 5, l: 2, cap: 10 },
+      { id: '6p', n: 6, l: 1, cap: 6 },
+      { id: '7s', n: 7, l: 0, cap: 2, overlap: '低于5f' },
+      { id: '5f', n: 5, l: 3, cap: 14 },
+      { id: '6d', n: 6, l: 2, cap: 10 },
+      { id: '7p', n: 7, l: 1, cap: 6 }
+    ];
+
+    const SHELL_NAMES = ['K', 'L', 'M', 'N', 'O', 'P', 'Q'];
+    const SUPERSCRIPTS = { '0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹' };
+    const toSup = (num) => String(num).split('').map(c => SUPERSCRIPTS[c] || c).join('');
+
+    // Dedicated High-Contrast Energy Level Color Palette (n = 1..7, K..Q)
+    const LEVEL_COLORS = {
+      1: { name: 'K', hex: '#38bdf8', num: 0x38bdf8, rgba: 'rgba(56, 189, 248, 0.85)' },
+      2: { name: 'L', hex: '#34d399', num: 0x34d399, rgba: 'rgba(52, 211, 153, 0.85)' },
+      3: { name: 'M', hex: '#fbbf24', num: 0xfbbf24, rgba: 'rgba(251, 191, 36, 0.85)' },
+      4: { name: 'N', hex: '#fb923c', num: 0xfb923c, rgba: 'rgba(251, 146, 60, 0.85)' },
+      5: { name: 'O', hex: '#f472b6', num: 0xf472b6, rgba: 'rgba(244, 114, 182, 0.85)' },
+      6: { name: 'P', hex: '#a78bfa', num: 0xa78bfa, rgba: 'rgba(167, 139, 250, 0.85)' },
+      7: { name: 'Q', hex: '#f87171', num: 0xf87171, rgba: 'rgba(248, 113, 113, 0.85)' }
+    };
+    const HIGHLIGHT_CORE_HEX = 0xfffbeb;
+    const HIGHLIGHT_GLOW_HEX = 0xfde047;
+
+    // All 20 Ground-State Aufbau Exceptions (adjustments relative to strict Madelung filling)
+    const AUFBAU_EXCEPTIONS = {
+      24:  { '4s': -1, '3d': +1 }, // Cr
+      29:  { '4s': -1, '3d': +1 }, // Cu
+      41:  { '5s': -1, '4d': +1 }, // Nb
+      42:  { '5s': -1, '4d': +1 }, // Mo
+      44:  { '5s': -1, '4d': +1 }, // Ru
+      45:  { '5s': -1, '4d': +1 }, // Rh
+      46:  { '5s': -2, '4d': +2 }, // Pd
+      47:  { '5s': -1, '4d': +1 }, // Ag
+      57:  { '4f': -1, '5d': +1 }, // La
+      58:  { '4f': -1, '5d': +1 }, // Ce
+      64:  { '4f': -1, '5d': +1 }, // Gd
+      78:  { '6s': -1, '5d': +1 }, // Pt
+      79:  { '6s': -1, '5d': +1 }, // Au
+      89:  { '5f': -1, '6d': +1 }, // Ac
+      90:  { '5f': -2, '6d': +2 }, // Th
+      91:  { '5f': -1, '6d': +1 }, // Pa
+      92:  { '5f': -1, '6d': +1 }, // U
+      93:  { '5f': -1, '6d': +1 }, // Np
+      96:  { '5f': -1, '6d': +1 }, // Cm
+      103: { '6d': -1, '7p': +1 }  // Lr (7s2 5f14 7p1)
+    };
+
+    // Textbook-inspired dark-slate compatible category styles
+    const CATEGORY_STYLES = {
+      '碱金属':   'bg-rose-500/20 text-rose-200 border-rose-400/40',
+      '碱土金属': 'bg-orange-500/20 text-orange-200 border-orange-400/40',
+      '过渡金属': 'bg-sky-500/18 text-sky-200 border-sky-400/35',
+      '主族金属': 'bg-indigo-500/22 text-indigo-200 border-indigo-400/40',
+      '类金属':   'bg-teal-500/22 text-teal-200 border-teal-400/40',
+      '非金属':   'bg-emerald-500/22 text-emerald-200 border-emerald-400/40',
+      '卤素':     'bg-cyan-500/22 text-cyan-200 border-cyan-400/40',
+      '稀有气体': 'bg-purple-500/22 text-purple-200 border-purple-400/40',
+      '镧系':     'bg-amber-500/20 text-amber-200 border-amber-400/40',
+      '锕系':     'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/40'
+    };
+
+    // Compact table of all 118 elements: [z, sym, zh, en, n(most abundant/standard), massStr, cat, period, col(1-18 or null for La/Ac)]
+    const RAW_ELEMENTS = [
+      [1,'H','氢','Hydrogen',0,'1.008','非金属',1,1],
+      [2,'He','氦','Helium',2,'4.003','稀有气体',1,18],
+      [3,'Li','锂','Lithium',4,'6.941','碱金属',2,1],
+      [4,'Be','铍','Beryllium',5,'9.012','碱土金属',2,2],
+      [5,'B','硼','Boron',6,'10.81','类金属',2,13],
+      [6,'C','碳','Carbon',6,'12.01','非金属',2,14],
+      [7,'N','氮','Nitrogen',7,'14.01','非金属',2,15],
+      [8,'O','氧','Oxygen',8,'16.00','非金属',2,16],
+      [9,'F','氟','Fluorine',10,'19.00','卤素',2,17],
+      [10,'Ne','氖','Neon',10,'20.18','稀有气体',2,18],
+      [11,'Na','钠','Sodium',12,'22.99','碱金属',3,1],
+      [12,'Mg','镁','Magnesium',12,'24.31','碱土金属',3,2],
+      [13,'Al','铝','Aluminum',14,'26.98','主族金属',3,13],
+      [14,'Si','硅','Silicon',14,'28.09','类金属',3,14],
+      [15,'P','磷','Phosphorus',16,'30.97','非金属',3,15],
+      [16,'S','硫','Sulfur',16,'32.06','非金属',3,16],
+      [17,'Cl','氯','Chlorine',18,'35.45','卤素',3,17],
+      [18,'Ar','氩','Argon',22,'39.95','稀有气体',3,18],
+      [19,'K','钾','Potassium',20,'39.10','碱金属',4,1],
+      [20,'Ca','钙','Calcium',20,'40.08','碱土金属',4,2],
+      [21,'Sc','钪','Scandium',24,'44.96','过渡金属',4,3],
+      [22,'Ti','钛','Titanium',26,'47.87','过渡金属',4,4],
+      [23,'V','钒','Vanadium',28,'50.94','过渡金属',4,5],
+      [24,'Cr','铬','Chromium',28,'52.00','过渡金属',4,6],
+      [25,'Mn','锰','Manganese',30,'54.94','过渡金属',4,7],
+      [26,'Fe','铁','Iron',30,'55.85','过渡金属',4,8],
+      [27,'Co','钴','Cobalt',32,'58.93','过渡金属',4,9],
+      [28,'Ni','镍','Nickel',30,'58.69','过渡金属',4,10],
+      [29,'Cu','铜','Copper',34,'63.55','过渡金属',4,11],
+      [30,'Zn','锌','Zinc',34,'65.38','过渡金属',4,12],
+      [31,'Ga','镓','Gallium',38,'69.72','主族金属',4,13],
+      [32,'Ge','锗','Germanium',42,'72.63','类金属',4,14],
+      [33,'As','砷','Arsenic',42,'74.92','类金属',4,15],
+      [34,'Se','硒','Selenium',46,'78.97','非金属',4,16],
+      [35,'Br','溴','Bromine',44,'79.90','卤素',4,17],
+      [36,'Kr','氪','Krypton',48,'83.80','稀有气体',4,18],
+      [37,'Rb','铷','Rubidium',48,'85.47','碱金属',5,1],
+      [38,'Sr','锶','Strontium',50,'87.62','碱土金属',5,2],
+      [39,'Y','钇','Yttrium',50,'88.91','过渡金属',5,3],
+      [40,'Zr','锆','Zirconium',50,'91.22','过渡金属',5,4],
+      [41,'Nb','铌','Niobium',52,'92.91','过渡金属',5,5],
+      [42,'Mo','钼','Molybdenum',56,'95.95','过渡金属',5,6],
+      [43,'Tc','锝','Technetium',55,'[98]','过渡金属',5,7],
+      [44,'Ru','钌','Ruthenium',58,'101.1','过渡金属',5,8],
+      [45,'Rh','铑','Rhodium',58,'102.9','过渡金属',5,9],
+      [46,'Pd','钯','Palladium',60,'106.4','过渡金属',5,10],
+      [47,'Ag','银','Silver',60,'107.9','过渡金属',5,11],
+      [48,'Cd','镉','Cadmium',66,'112.4','过渡金属',5,12],
+      [49,'In','铟','Indium',66,'114.8','主族金属',5,13],
+      [50,'Sn','锡','Tin',70,'118.7','主族金属',5,14],
+      [51,'Sb','锑','Antimony',70,'121.8','类金属',5,15],
+      [52,'Te','碲','Tellurium',78,'127.6','类金属',5,16],
+      [53,'I','碘','Iodine',74,'126.9','卤素',5,17],
+      [54,'Xe','氙','Xenon',78,'131.3','稀有气体',5,18],
+      [55,'Cs','铯','Cesium',78,'132.9','碱金属',6,1],
+      [56,'Ba','钡','Barium',82,'137.3','碱土金属',6,2],
+      // Lanthanides (57-71)
+      [57,'La','镧','Lanthanum',82,'138.9','镧系',6,null],
+      [58,'Ce','铈','Cerium',82,'140.1','镧系',6,null],
+      [59,'Pr','镨','Praseodymium',82,'140.9','镧系',6,null],
+      [60,'Nd','钕','Neodymium',82,'144.2','镧系',6,null],
+      [61,'Pm','钷','Promethium',84,'[145]','镧系',6,null],
+      [62,'Sm','钐','Samarium',90,'150.4','镧系',6,null],
+      [63,'Eu','铕','Europium',90,'152.0','镧系',6,null],
+      [64,'Gd','钆','Gadolinium',94,'157.3','镧系',6,null],
+      [65,'Tb','铽','Terbium',94,'158.9','镧系',6,null],
+      [66,'Dy','镝','Dysprosium',98,'162.5','镧系',6,null],
+      [67,'Ho','钬','Holmium',98,'164.9','镧系',6,null],
+      [68,'Er','铒','Erbium',98,'167.3','镧系',6,null],
+      [69,'Tm','铥','Thulium',100,'168.9','镧系',6,null],
+      [70,'Yb','镱','Ytterbium',104,'173.0','镧系',6,null],
+      [71,'Lu','镥','Lutetium',104,'175.0','镧系',6,null],
+      [72,'Hf','铪','Hafnium',108,'178.5','过渡金属',6,4],
+      [73,'Ta','钽','Tantalum',108,'180.9','过渡金属',6,5],
+      [74,'W','钨','Tungsten',110,'183.8','过渡金属',6,6],
+      [75,'Re','铼','Rhenium',112,'186.2','过渡金属',6,7],
+      [76,'Os','锇','Osmium',116,'190.2','过渡金属',6,8],
+      [77,'Ir','铱','Iridium',116,'192.2','过渡金属',6,9],
+      [78,'Pt','铂','Platinum',117,'195.1','过渡金属',6,10],
+      [79,'Au','金','Gold',118,'197.0','过渡金属',6,11],
+      [80,'Hg','汞','Mercury',122,'200.6','过渡金属',6,12],
+      [81,'Tl','铊','Thallium',124,'204.4','主族金属',6,13],
+      [82,'Pb','铅','Lead',126,'207.2','主族金属',6,14],
+      [83,'Bi','铋','Bismuth',126,'209.0','主族金属',6,15],
+      [84,'Po','钋','Polonium',125,'[209]','主族金属',6,16],
+      [85,'At','砹','Astatine',125,'[210]','卤素',6,17],
+      [86,'Rn','氡','Radon',136,'[222]','稀有气体',6,18],
+      [87,'Fr','钫','Francium',136,'[223]','碱金属',7,1],
+      [88,'Ra','镭','Radium',138,'[226]','碱土金属',7,2],
+      // Actinides (89-103)
+      [89,'Ac','锕','Actinium',138,'[227]','锕系',7,null],
+      [90,'Th','钍','Thorium',142,'232.0','锕系',7,null],
+      [91,'Pa','镤','Protactinium',140,'231.0','锕系',7,null],
+      [92,'U','铀','Uranium',146,'238.0','锕系',7,null],
+      [93,'Np','镎','Neptunium',144,'[237]','锕系',7,null],
+      [94,'Pu','钚','Plutonium',150,'[244]','锕系',7,null],
+      [95,'Am','镅','Americium',148,'[243]','锕系',7,null],
+      [96,'Cm','锔','Curium',151,'[247]','锕系',7,null],
+      [97,'Bk','锫','Berkelium',150,'[247]','锕系',7,null],
+      [98,'Cf','锎','Californium',153,'[251]','锕系',7,null],
+      [99,'Es','锿','Einsteinium',153,'[252]','锕系',7,null],
+      [100,'Fm','镄','Fermium',157,'[257]','锕系',7,null],
+      [101,'Md','钔','Mendelevium',157,'[258]','锕系',7,null],
+      [102,'No','锘','Nobelium',157,'[259]','锕系',7,null],
+      [103,'Lr','铹','Lawrencium',163,'[266]','锕系',7,null],
+      [104,'Rf','𬬻','Rutherfordium',163,'[267]','过渡金属',7,4],
+      [105,'Db','𬭊','Dubnium',163,'[268]','过渡金属',7,5],
+      [106,'Sg','𬭳','Seaborgium',163,'[269]','过渡金属',7,6],
+      [107,'Bh','𬭛','Bohrium',163,'[270]','过渡金属',7,7],
+      [108,'Hs','𬭶','Hassium',169,'[277]','过渡金属',7,8],
+      [109,'Mt','鿏','Meitnerium',169,'[278]','过渡金属',7,9],
+      [110,'Ds','𫟼','Darmstadtium',171,'[281]','过渡金属',7,10],
+      [111,'Rg','𬬭','Roentgenium',171,'[282]','过渡金属',7,11],
+      [112,'Cn','鿔','Copernicium',173,'[285]','过渡金属',7,12],
+      [113,'Nh','鉨','Nihonium',173,'[286]','主族金属',7,13],
+      [114,'Fl','𫓧','Flerovium',175,'[289]','主族金属',7,14],
+      [115,'Mc','镆','Moscovium',175,'[290]','主族金属',7,15],
+      [116,'Lv','𫟷','Livermorium',177,'[293]','主族金属',7,16],
+      [117,'Ts','鿬','Tennessine',177,'[294]','卤素',7,17],
+      [118,'Og','鿫','Oganesson',176,'[294]','稀有气体',7,18]
+    ];
+
+    const ELEMENTS = RAW_ELEMENTS.map(([z, sym, zh, en, n, mass, cat, period, col]) => ({
+      z, sym, zh, en, n, mass, cat, period, col,
+      iso: `${zh}-${z + n}`
+    }));
+
+    const QUICK_Z = [1, 2, 3, 6, 7, 8, 11, 17, 26, 29, 47, 79, 92, 118];
+
+    function getElectronConfig(z) {
+      const cfg = {};
+      let rem = z;
+      for (const sub of AUFBAU_ORDER) {
+        if (rem <= 0) break;
+        const take = Math.min(rem, sub.cap);
+        cfg[sub.id] = take;
+        rem -= take;
+      }
+      if (AUFBAU_EXCEPTIONS[z]) {
+        for (const [subId, delta] of Object.entries(AUFBAU_EXCEPTIONS[z])) {
+          cfg[subId] = (cfg[subId] || 0) + delta;
+          if (cfg[subId] <= 0) delete cfg[subId];
+        }
+      }
+      return cfg;
+    }
+
+    function getShellCounts(cfg) {
+      const shells = {};
+      let maxN = 1;
+      for (const [subId, count] of Object.entries(cfg)) {
+        if (count <= 0) continue;
+        const n = parseInt(subId[0], 10);
+        shells[n] = (shells[n] || 0) + count;
+        if (n > maxN) maxN = n;
+      }
+      const arr = [];
+      for (let i = 1; i <= maxN; i++) {
+        arr.push({ n: i, name: SHELL_NAMES[i - 1], count: shells[i] || 0 });
+      }
+      return arr;
+    }
+
+    function getOutermostCount(cfg) {
+      const shells = getShellCounts(cfg);
+      return shells[shells.length - 1].count;
+    }
+
+    function formatConfigs(z, cfg) {
+      const fullParts = AUFBAU_ORDER
+        .filter(s => cfg[s.id] > 0)
+        .map(s => `${s.id}${toSup(cfg[s.id])}`);
+      const fullStr = fullParts.join(' ');
+
+      const cores = [
+        { z: 86, sym: '[Rn]', subs: ['1s','2s','2p','3s','3p','4s','3d','4p','5s','4d','5p','6s','4f','5d','6p'] },
+        { z: 54, sym: '[Xe]', subs: ['1s','2s','2p','3s','3p','4s','3d','4p','5s','4d','5p'] },
+        { z: 36, sym: '[Kr]', subs: ['1s','2s','2p','3s','3p','4s','3d','4p'] },
+        { z: 18, sym: '[Ar]', subs: ['1s','2s','2p','3s','3p'] },
+        { z: 10, sym: '[Ne]', subs: ['1s','2s','2p'] },
+        { z: 2,  sym: '[He]', subs: ['1s'] }
+      ];
+      let shortStr = fullStr;
+      let valenceStr = fullStr;
+      for (const core of cores) {
+        if (z > core.z) {
+          const rest = AUFBAU_ORDER
+            .filter(s => cfg[s.id] > 0 && !core.subs.includes(s.id))
+            .map(s => `${s.id}${toSup(cfg[s.id])}`);
+          shortStr = `${core.sym} ${rest.join(' ')}`;
+          valenceStr = rest.join(' ');
+          break;
+        }
+      }
+      return { fullStr, shortStr, valenceStr };
+    }
+
+    // Precompute outermost electron count for fast filtering
+    ELEMENTS.forEach(el => {
+      el.cfg = getElectronConfig(el.z);
+      el.outerCount = getOutermostCount(el.cfg);
+      el.isFullShell = (el.z === 2 || el.outerCount === 8);
+    });
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      currentElement: ELEMENTS.find(e => e.z === 6), // Default: Carbon-12
+      mode: 'bohr', // 'bohr' | 'quantum' | 'cloud'
+      bohr3D: true,
+      isPlaying: true,
+      speed: 1.0,
+      showOrbits: true,
+      lockedSelection: null,   // null | { type: 'subshell', id, n } | { type: 'shell', n } | { type: 'outer', n }
+      hoveredSelection: null,  // preview on hover
+      nucleusHovered: false,
+      nucleusPulse: 0,
+      outerFilter: 'all',
+      searchQuery: ''
+    };
+
+    function getActiveSelection() {
+      return state.hoveredSelection || state.lockedSelection;
+    }
+
+    function isElectronSelected(n, subId, sel) {
+      if (!sel) return false;
+      if (sel.type === 'subshell') return subId === sel.id;
+      if (sel.type === 'shell' || sel.type === 'outer') return n === sel.n;
+      return false;
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE SETUP (InstancedMesh Nucleus for 60 FPS up to Og-294)
+    // =========================================================================
+    let scene, camera, renderer, controls, raycaster, pointer;
+    let atomRoot, nucleusGroup, nucleusHitMesh, nucleusHalo;
+    let protonInstanced = null, neutronInstanced = null;
+    let protonBasePos = [], neutronBasePos = [];
+    let bohrGroup, quantumGroup, cloudGroup;
+    let starField;
+    let bohrElectrons = [];
+    let bohrRings = [];
+    let quantumParticles = [];
+    let quantumSubGroups = [];
+    const clock = new THREE.Clock();
+    const dummy = new THREE.Object3D();
+
+    const nucleonGeo = new THREE.SphereGeometry(0.25, 14, 14);
+    const protonMat = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e, emissive: 0x9f1239, emissiveIntensity: 0.45, roughness: 0.28, metalness: 0.2
+    });
+    const neutronMat = new THREE.MeshStandardMaterial({
+      color: 0x3b82f6, emissive: 0x1e3a8a, emissiveIntensity: 0.35, roughness: 0.32, metalness: 0.25
+    });
+    const electronGeo = new THREE.SphereGeometry(0.145, 16, 16);
+
+    function createGlowTexture(colorRgba) {
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.28, colorRgba);
+      grad.addColorStop(0.65, colorRgba.replace(/[\d.]+\)$/, '0.25)'));
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const cloudParticleTex = createGlowTexture('rgba(255, 255, 255, 0.9)');
+    const highlightGlowTex = createGlowTexture('rgba(253, 224, 71, 0.95)');
+    const levelGlowTextures = {};
+    for (let lv = 1; lv <= 7; lv++) {
+      levelGlowTextures[lv] = createGlowTexture(LEVEL_COLORS[lv].rgba);
+    }
+
+    function createElectronMesh(n) {
+      const lvCol = LEVEL_COLORS[n] || LEVEL_COLORS[1];
+      const mat = new THREE.MeshStandardMaterial({
+        color: lvCol.num,
+        emissive: lvCol.num,
+        emissiveIntensity: 0.85,
+        roughness: 0.15,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 1.0
+      });
+      const mesh = new THREE.Mesh(electronGeo, mat);
+      const spriteMat = new THREE.SpriteMaterial({
+        map: levelGlowTextures[n] || levelGlowTextures[1],
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const glow = new THREE.Sprite(spriteMat);
+      glow.scale.set(0.62, 0.62, 1);
+      mesh.add(glow);
+      return { mesh, mat, glow, spriteMat, baseColor: lvCol.num, baseTex: levelGlowTextures[n] };
+    }
+
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 250);
+      camera.position.set(0, 6.5, 16);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 4;
+      controls.maxDistance = 65;
+
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+
+      scene.add(new THREE.AmbientLight(0xcbd5e1, 0.8));
+      const keyLight = new THREE.PointLight(0xffffff, 1.4, 100);
+      keyLight.position.set(14, 18, 20);
+      scene.add(keyLight);
+
+      const rimLight = new THREE.PointLight(0x38bdf8, 1.0, 80);
+      rimLight.position.set(-16, -10, -14);
+      scene.add(rimLight);
+
+      // Subtle starfield
+      const starCount = 500;
+      const starPos = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const r = 40 + Math.random() * 75;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        starPos[i*3] = r * Math.sin(phi) * Math.cos(theta);
+        starPos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+        starPos[i*3+2] = r * Math.cos(phi);
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      starField = new THREE.Points(starGeo, new THREE.PointsMaterial({
+        color: 0x94a3b8, size: 0.16, transparent: true, opacity: 0.55
+      }));
+      scene.add(starField);
+
+      atomRoot = new THREE.Group();
+      scene.add(atomRoot);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
+      renderer.domElement.addEventListener('pointerdown', (e) => { pointerDownPos = { x: e.clientX, y: e.clientY }; });
+      renderer.domElement.addEventListener('pointerup', onPointerUp);
+    }
+
+    let pointerDownPos = { x: 0, y: 0 };
+    function updatePointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function onPointerMove(e) {
+      if (!nucleusHitMesh) return;
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+      const isHit = raycaster.intersectObject(nucleusHitMesh, false).length > 0;
+      if (isHit !== state.nucleusHovered) {
+        state.nucleusHovered = isHit;
+        renderer.domElement.style.cursor = isHit ? 'pointer' : 'grab';
+      }
+    }
+
+    function onPointerUp(e) {
+      if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+      if (!nucleusHitMesh) return;
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.intersectObject(nucleusHitMesh, false).length > 0) {
+        triggerNucleusInspect();
+      } else {
+        document.getElementById('nucleus-popup').classList.add('hidden');
+      }
+    }
+
+    function triggerNucleusInspect() {
+      state.nucleusPulse = 1.0;
+      const el = state.currentElement;
+      const mass = el.z + el.n;
+      const pPct = ((el.z / mass) * 100).toFixed(1);
+      const nPct = ((el.n / mass) * 100).toFixed(1);
+
+      document.getElementById('nuc-symbol').textContent = el.sym;
+      document.getElementById('nuc-title').textContent = `${el.zh}原子核`;
+      document.getElementById('nuc-isotope').textContent = el.iso;
+      document.getElementById('nuc-charge').textContent = `核电荷数: +${el.z} · 质量数 A = ${mass}`;
+      document.getElementById('nuc-protons').textContent = el.z;
+      document.getElementById('nuc-neutrons').textContent = el.n;
+      document.getElementById('nuc-mass').textContent = mass;
+      document.getElementById('nuc-p-pct').textContent = `质子 ${pPct}%`;
+      document.getElementById('nuc-n-pct').textContent = `中子 ${nPct}%`;
+      document.getElementById('nuc-p-bar').style.width = `${pPct}%`;
+      document.getElementById('nuc-n-bar').style.width = `${nPct}%`;
+      document.getElementById('nuc-desc').textContent =
+        `${el.zh} (${el.en}) 位于第 ${el.period} 周期，属于${el.cat}。该代表性核素包含 ${el.z} 个带正电的质子与 ${el.n} 个电中性的中子，相对原子质量为 ${el.mass}。`;
+
+      document.getElementById('nucleus-popup').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 4. BUILD 3D NUCLEUS (High-Performance InstancedMesh)
+    // =========================================================================
+    function clearGroup(grp) {
+      if (!grp) return;
+      while (grp.children.length > 0) {
+        const child = grp.children[0];
+        grp.remove(child);
+        if (child.geometry && child.geometry !== nucleonGeo && child.geometry !== electronGeo) {
+          child.geometry.dispose();
+        }
+        if (child.material && child.material !== protonMat && child.material !== neutronMat) {
+          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+          else child.material.dispose();
+        }
+      }
+    }
+
+    function buildNucleus(el) {
+      if (nucleusGroup) {
+        clearGroup(nucleusGroup);
+        atomRoot.remove(nucleusGroup);
+      }
+      nucleusGroup = new THREE.Group();
+      protonBasePos = [];
+      neutronBasePos = [];
+
+      const total = el.z + el.n;
+      const scaleFactor = total > 180 ? 0.56 : (total > 80 ? 0.68 : (total > 30 ? 0.82 : 1.0));
+
+      // Interleave protons & neutrons evenly
+      const types = [];
+      let pLeft = el.z, nLeft = el.n;
+      for (let i = 0; i < total; i++) {
+        if (pLeft > 0 && (nLeft === 0 || (i % 2 === 0 && pLeft >= nLeft * 0.45) || Math.random() < pLeft / (pLeft + nLeft))) {
+          types.push('p'); pLeft--;
+        } else {
+          types.push('n'); nLeft--;
+        }
+      }
+
+      let maxRadius = 0.4;
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < total; i++) {
+        let x = 0, py = 0, z = 0;
+        if (total > 1) {
+          const frac = (i + 0.5) / total;
+          const r = 0.28 * scaleFactor * Math.cbrt(i + 0.5) * 1.18;
+          const y = 1 - 2 * frac;
+          const radY = Math.sqrt(Math.max(0, 1 - y * y));
+          const theta = goldenAngle * i;
+          x = Math.cos(theta) * radY * r;
+          py = y * r;
+          z = Math.sin(theta) * radY * r;
+          if (r + 0.25 * scaleFactor > maxRadius) maxRadius = r + 0.25 * scaleFactor;
+        }
+        const entry = { x, y: py, z, phase: Math.random() * Math.PI * 2, scale: total === 1 ? 1.25 : scaleFactor };
+        if (types[i] === 'p') protonBasePos.push(entry);
+        else neutronBasePos.push(entry);
+      }
+
+      protonInstanced = new THREE.InstancedMesh(nucleonGeo, protonMat, Math.max(1, protonBasePos.length));
+      protonBasePos.forEach((p, idx) => {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.scale.setScalar(p.scale);
+        dummy.updateMatrix();
+        protonInstanced.setMatrixAt(idx, dummy.matrix);
+      });
+      protonInstanced.instanceMatrix.needsUpdate = true;
+      nucleusGroup.add(protonInstanced);
+
+      if (neutronBasePos.length > 0) {
+        neutronInstanced = new THREE.InstancedMesh(nucleonGeo, neutronMat, neutronBasePos.length);
+        neutronBasePos.forEach((n, idx) => {
+          dummy.position.set(n.x, n.y, n.z);
+          dummy.scale.setScalar(n.scale);
+          dummy.updateMatrix();
+          neutronInstanced.setMatrixAt(idx, dummy.matrix);
+        });
+        neutronInstanced.instanceMatrix.needsUpdate = true;
+        nucleusGroup.add(neutronInstanced);
+      } else {
+        neutronInstanced = null;
+      }
+
+      // Halo glow
+      nucleusHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(maxRadius * 1.32, 24, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.12, side: THREE.BackSide, depthWrite: false })
+      );
+      nucleusGroup.add(nucleusHalo);
+
+      // Invisible hit sphere
+      nucleusHitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(Math.max(maxRadius * 1.38, 0.95), 16, 16),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      nucleusGroup.add(nucleusHitMesh);
+
+      atomRoot.add(nucleusGroup);
+    }
+
+    // =========================================================================
+    // 5. MODE A: BOHR SHELL MODEL (K~Q 7 Shells with Distinct Level Colors)
+    // =========================================================================
+    function buildBohrModel(el, cfg) {
+      if (bohrGroup) { clearGroup(bohrGroup); atomRoot.remove(bohrGroup); }
+      bohrGroup = new THREE.Group();
+      bohrElectrons = [];
+      bohrRings = [];
+
+      const shells = getShellCounts(cfg);
+
+      shells.forEach((sh, idx) => {
+        if (sh.count === 0) return;
+        const radius = 2.5 + idx * 1.3;
+        const lvCol = LEVEL_COLORS[sh.n] || LEVEL_COLORS[1];
+
+        // Collect subshell IDs belonging to each electron in this shell
+        const subIds = [];
+        AUFBAU_ORDER.filter(s => s.n === sh.n && cfg[s.id] > 0).forEach(s => {
+          for (let k = 0; k < cfg[s.id]; k++) subIds.push(s.id);
+        });
+
+        const shellContainer = new THREE.Group();
+        if (state.bohr3D) {
+          shellContainer.rotation.x = (idx * 0.44 + 0.22) * (idx % 2 === 0 ? 1 : -1);
+          shellContainer.rotation.z = (idx * 0.32) * (idx % 2 === 0 ? -1 : 1);
+        }
+
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: lvCol.num,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: state.showOrbits ? 0.38 : 0.0
+        });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.022, radius + 0.022, 96), ringMat);
+        ring.rotation.x = Math.PI / 2;
+        shellContainer.add(ring);
+        bohrRings.push({ mesh: ring, mat: ringMat, n: sh.n, baseColor: lvCol.num, curScale: 1.0, curOpacity: state.showOrbits ? 0.38 : 0.0 });
+
+        const speed = (1.5 / (1 + idx * 0.42)) * (idx % 2 === 0 ? 1 : -1);
+        for (let i = 0; i < sh.count; i++) {
+          const angle = (i / sh.count) * Math.PI * 2;
+          const eObj = createElectronMesh(sh.n);
+          eObj.mesh.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+          shellContainer.add(eObj.mesh);
+          bohrElectrons.push({
+            ...eObj,
+            n: sh.n,
+            subId: subIds[i] || `${sh.n}s`,
+            radius,
+            angle,
+            speed,
+            curScale: 1.0,
+            curOpacity: 1.0
+          });
+        }
+        bohrGroup.add(shellContainer);
+      });
+
+      atomRoot.add(bohrGroup);
+    }
+
+    // =========================================================================
+    // 6. MODE B: QUANTUM SUBSHELL ORBITALS (s, p, d, f - Colored by Energy Level)
+    // =========================================================================
+    function createLobeMesh(radius, stretchY, colorHex, opacity) {
+      const geo = new THREE.SphereGeometry(radius, 22, 18);
+      geo.scale(0.58, stretchY, 0.58);
+      const mat = new THREE.MeshPhongMaterial({
+        color: colorHex, emissive: colorHex, emissiveIntensity: 0.32,
+        transparent: true, opacity, shininess: 80, depthWrite: false, side: THREE.DoubleSide
+      });
+      return new THREE.Mesh(geo, mat);
+    }
+
+    function buildQuantumModel(el, cfg) {
+      if (quantumGroup) { clearGroup(quantumGroup); atomRoot.remove(quantumGroup); }
+      quantumGroup = new THREE.Group();
+      quantumParticles = [];
+      quantumSubGroups = [];
+
+      const sel = getActiveSelection();
+      const occupiedSubs = AUFBAU_ORDER.filter(s => cfg[s.id] > 0);
+      let toShow;
+      if (sel && sel.type === 'subshell') {
+        toShow = occupiedSubs.filter(s => s.id === sel.id || s.n === sel.n);
+        if (toShow.length === 0) toShow = occupiedSubs.slice(-3);
+      } else if (sel && (sel.type === 'shell' || sel.type === 'outer')) {
+        toShow = occupiedSubs.filter(s => s.n === sel.n);
+      } else {
+        toShow = occupiedSubs.slice(-4);
+      }
+
+      toShow.forEach((sub) => {
+        const count = cfg[sub.id];
+        const baseR = 2.0 + (sub.n - 1) * 0.88;
+        const lvCol = LEVEL_COLORS[sub.n] || LEVEL_COLORS[1];
+        const color = lvCol.num;
+        const opacity = 0.24;
+        const subGroup = new THREE.Group();
+        const lobeMats = [];
+
+        if (sub.l === 0) {
+          const sGeo = new THREE.SphereGeometry(baseR, 30, 22);
+          const sMat = new THREE.MeshPhongMaterial({
+            color, emissive: color, emissiveIntensity: 0.24, transparent: true, opacity: opacity * 0.78, depthWrite: false
+          });
+          lobeMats.push({ mat: sMat, baseOpacity: opacity * 0.78 });
+          subGroup.add(new THREE.Mesh(sGeo, sMat));
+          if (state.showOrbits) {
+            const wMat = new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.14 });
+            lobeMats.push({ mat: wMat, baseOpacity: 0.14 });
+            subGroup.add(new THREE.Mesh(sGeo, wMat));
+          }
+        } else if (sub.l === 1) {
+          const numAxes = Math.min(3, count);
+          const axes = [new THREE.Euler(0, 0, Math.PI/2), new THREE.Euler(0, 0, 0), new THREE.Euler(Math.PI/2, 0, 0)];
+          for (let a = 0; a < numAxes; a++) {
+            const pair = new THREE.Group();
+            const l1 = createLobeMesh(baseR * 0.54, 1.35, color, opacity); l1.position.y = baseR * 0.66;
+            const l2 = createLobeMesh(baseR * 0.54, 1.35, color, opacity); l2.position.y = -baseR * 0.66;
+            lobeMats.push({ mat: l1.material, baseOpacity: opacity }, { mat: l2.material, baseOpacity: opacity });
+            pair.add(l1, l2); pair.rotation.copy(axes[a]);
+            subGroup.add(pair);
+          }
+        } else if (sub.l === 2) {
+          const numOrbitals = Math.min(5, count);
+          const dRots = [new THREE.Euler(0,0,Math.PI/4), new THREE.Euler(Math.PI/2,0,Math.PI/4), new THREE.Euler(Math.PI/4,Math.PI/2,0), new THREE.Euler(0,0,0)];
+          for (let k = 0; k < Math.min(4, numOrbitals); k++) {
+            const clover = new THREE.Group();
+            for (let p = 0; p < 4; p++) {
+              const ang = (p * Math.PI) / 2;
+              const lobe = createLobeMesh(baseR * 0.35, 1.45, color, opacity * 0.9);
+              lobe.position.set(Math.cos(ang) * baseR * 0.64, Math.sin(ang) * baseR * 0.64, 0);
+              lobe.rotation.z = ang - Math.PI / 2;
+              lobeMats.push({ mat: lobe.material, baseOpacity: opacity * 0.9 });
+              clover.add(lobe);
+            }
+            clover.rotation.copy(dRots[k]);
+            subGroup.add(clover);
+          }
+          if (numOrbitals >= 5) {
+            const dz2 = new THREE.Group();
+            const l1 = createLobeMesh(baseR * 0.4, 1.4, color, opacity); l1.position.y = baseR * 0.66;
+            const l2 = createLobeMesh(baseR * 0.4, 1.4, color, opacity); l2.position.y = -baseR * 0.66;
+            const tMat = new THREE.MeshPhongMaterial({ color, emissive: color, emissiveIntensity: 0.3, transparent: true, opacity, depthWrite: false });
+            const torus = new THREE.Mesh(new THREE.TorusGeometry(baseR * 0.54, baseR * 0.14, 14, 44), tMat);
+            torus.rotation.x = Math.PI / 2;
+            lobeMats.push({ mat: l1.material, baseOpacity: opacity }, { mat: l2.material, baseOpacity: opacity }, { mat: tMat, baseOpacity: opacity });
+            dz2.add(l1, l2, torus);
+            subGroup.add(dz2);
+          }
+        } else if (sub.l === 3) {
+          const dirs = [[1,1,1],[1,1,-1],[1,-1,1],[1,-1,-1],[-1,1,1],[-1,1,-1],[-1,-1,1],[-1,-1,-1]];
+          dirs.forEach(([dx, dy, dz]) => {
+            const v = new THREE.Vector3(dx, dy, dz).normalize();
+            const lobe = createLobeMesh(baseR * 0.27, 1.5, color, opacity * 0.95);
+            lobe.position.copy(v).multiplyScalar(baseR * 0.66);
+            lobe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+            lobeMats.push({ mat: lobe.material, baseOpacity: opacity * 0.95 });
+            subGroup.add(lobe);
+          });
+        }
+
+        quantumSubGroups.push({ subId: sub.id, n: sub.n, baseColor: color, lobeMats });
+
+        for (let i = 0; i < count; i++) {
+          const eObj = createElectronMesh(sub.n);
+          subGroup.add(eObj.mesh);
+          quantumParticles.push({
+            ...eObj,
+            n: sub.n,
+            subId: sub.id,
+            radius: baseR * (0.85 + Math.random() * 0.2),
+            theta: Math.random() * Math.PI * 2,
+            phi: Math.random() * Math.PI,
+            speedTheta: (0.9 + Math.random() * 0.8) * (i % 2 === 0 ? 1 : -1),
+            speedPhi: 0.6 + Math.random() * 0.6,
+            curScale: 1.0,
+            curOpacity: 1.0
+          });
+        }
+        quantumGroup.add(subGroup);
+      });
+
+      atomRoot.add(quantumGroup);
+    }
+
+    // =========================================================================
+    // 7. MODE C: QUANTUM ELECTRON CLOUD (Colored by Energy Level n=1..7)
+    // =========================================================================
+    function buildCloudModel(el, cfg) {
+      if (cloudGroup) { clearGroup(cloudGroup); atomRoot.remove(cloudGroup); }
+      cloudGroup = new THREE.Group();
+
+      const occupiedSubs = AUFBAU_ORDER.filter(s => cfg[s.id] > 0);
+      const sel = getActiveSelection();
+      let targetSub = occupiedSubs[occupiedSubs.length - 1];
+      if (sel && sel.type === 'subshell') {
+        targetSub = occupiedSubs.find(s => s.id === sel.id) || targetSub;
+      } else if (sel && (sel.type === 'shell' || sel.type === 'outer')) {
+        const inShell = occupiedSubs.filter(s => s.n === sel.n);
+        if (inShell.length > 0) targetSub = inShell[inShell.length - 1];
+      }
+
+      const particleCount = 3400;
+      const positions = new Float32Array(particleCount * 3);
+      const colors = new Float32Array(particleCount * 3);
+
+      const scaleR = 2.6 + (targetSub.n - 1) * 0.9;
+      const lvCol = LEVEL_COLORS[targetSub.n] || LEVEL_COLORS[1];
+      const cInner = new THREE.Color(sel ? HIGHLIGHT_CORE_HEX : 0xffffff);
+      const cOuter = new THREE.Color(sel ? HIGHLIGHT_GLOW_HEX : lvCol.num);
+
+      let filled = 0, attempts = 0;
+      while (filled < particleCount && attempts < particleCount * 14) {
+        attempts++;
+        const theta = 2 * Math.PI * Math.random();
+        const cosPhi = 2 * Math.random() - 1;
+        const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+
+        let angularProb = 1.0;
+        if (targetSub.l === 1) angularProb = cosPhi * cosPhi;
+        else if (targetSub.l === 2) angularProb = Math.pow(sinPhi * cosPhi * Math.cos(theta), 2) * 8.0;
+        else if (targetSub.l === 3) angularProb = Math.pow(sinPhi * sinPhi * cosPhi * Math.sin(2 * theta), 2) * 14.0;
+        if (Math.random() > Math.min(1, angularProb)) continue;
+
+        const rNorm = Math.pow(Math.random(), 0.55) * 1.45;
+        const r = rNorm * scaleR;
+        positions[filled * 3] = r * sinPhi * Math.cos(theta);
+        positions[filled * 3 + 1] = r * cosPhi;
+        positions[filled * 3 + 2] = r * sinPhi * Math.sin(theta);
+
+        const mixCol = cInner.clone().lerp(cOuter, Math.min(1, rNorm / 1.15));
+        colors[filled * 3] = mixCol.r;
+        colors[filled * 3 + 1] = mixCol.g;
+        colors[filled * 3 + 2] = mixCol.b;
+        filled++;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const points = new THREE.Points(geo, new THREE.PointsMaterial({
+        size: sel ? 0.27 : 0.22, map: cloudParticleTex, vertexColors: true, transparent: true,
+        opacity: sel ? 0.94 : 0.84, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      cloudGroup.add(points);
+      atomRoot.add(cloudGroup);
+    }
+
+    // =========================================================================
+    // 8. REBUILD SCENE, SELECTION SYNC & DYNAMIC CAMERA FRAMING
+    // =========================================================================
+    function rebuildElectronsOnly() {
+      const el = state.currentElement;
+      const cfg = el.cfg;
+      if (bohrGroup) { clearGroup(bohrGroup); atomRoot.remove(bohrGroup); bohrGroup = null; }
+      if (quantumGroup) { clearGroup(quantumGroup); atomRoot.remove(quantumGroup); quantumGroup = null; }
+      if (cloudGroup) { clearGroup(cloudGroup); atomRoot.remove(cloudGroup); cloudGroup = null; }
+
+      if (state.mode === 'bohr') buildBohrModel(el, cfg);
+      else if (state.mode === 'quantum') buildQuantumModel(el, cfg);
+      else if (state.mode === 'cloud') buildCloudModel(el, cfg);
+    }
+
+    function setLockedSelection(sel) {
+      state.lockedSelection = sel;
+      state.hoveredSelection = null;
+      syncSelectionUI();
+      if (state.mode !== 'bohr') rebuildElectronsOnly();
+    }
+
+    function setHoveredSelection(sel) {
+      state.hoveredSelection = sel;
+      if (state.mode !== 'bohr') rebuildElectronsOnly();
+    }
+
+    function toggleOuterHighlight() {
+      const el = state.currentElement;
+      const shells = getShellCounts(el.cfg);
+      const maxN = shells[shells.length - 1].n;
+      if (state.lockedSelection && state.lockedSelection.type === 'outer') {
+        setLockedSelection(null);
+      } else {
+        setLockedSelection({ type: 'outer', n: maxN });
+      }
+    }
+
+    function syncSelectionUI() {
+      const el = state.currentElement;
+      const cfg = el.cfg;
+      const sel = state.lockedSelection;
+      const banner = document.getElementById('selection-banner');
+      const bannerText = document.getElementById('selection-banner-text');
+      const clearBtn = document.getElementById('clear-isolation-btn');
+      const leftOuterBtn = document.getElementById('left-outer-highlight-btn');
+      const cardOuterBadge = document.getElementById('card-outer-badge');
+
+      const isOuterLocked = sel && sel.type === 'outer';
+      leftOuterBtn.classList.toggle('active-outer', !!isOuterLocked);
+      cardOuterBadge.textContent = isOuterLocked ? '已锁定 ✨' : '点击高亮';
+
+      if (sel) {
+        clearBtn.classList.remove('hidden');
+        banner.classList.remove('hidden');
+        if (sel.type === 'outer') {
+          const subs = AUFBAU_ORDER.filter(s => s.n === sel.n && cfg[s.id] > 0).map(s => `${s.id}${toSup(cfg[s.id])}`).join(' ');
+          bannerText.textContent = `已高亮：最外层活跃电子 (${SHELL_NAMES[sel.n - 1]}层 · ${subs}) · 共 ${el.outerCount} 个电子`;
+        } else if (sel.type === 'shell') {
+          const shCount = getShellCounts(cfg).find(s => s.n === sel.n)?.count || 0;
+          bannerText.textContent = `已高亮：第 ${sel.n} 能级 (${SHELL_NAMES[sel.n - 1]}层) · 共 ${shCount} 个电子`;
+        } else if (sel.type === 'subshell') {
+          bannerText.textContent = `已高亮：${sel.id} 亚层轨道 (${SHELL_NAMES[sel.n - 1]}层) · 共 ${cfg[sel.id] || 0} 个电子`;
+        }
+      } else {
+        clearBtn.classList.add('hidden');
+        banner.classList.add('hidden');
+      }
+
+      // Sync HUD shell pills & right panel rows
+      document.querySelectorAll('.shell-hud-pill').forEach(pill => {
+        const n = parseInt(pill.dataset.n, 10);
+        const active = sel && ((sel.type === 'shell' || sel.type === 'outer') && sel.n === n);
+        pill.classList.toggle('active-pill', !!active);
+      });
+      document.querySelectorAll('.subshell-row').forEach(row => {
+        const subId = row.dataset.sub;
+        const n = parseInt(subId[0], 10);
+        const active = sel && (sel.type === 'subshell' ? sel.id === subId : sel.n === n);
+        row.classList.toggle('active-subshell', !!active);
+      });
+    }
+
+    function frameCameraForPeriod(period) {
+      const dist = 10 + period * 3.2;
+      camera.position.set(0, dist * 0.36, dist);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    }
+
+    function selectElement(z) {
+      const el = ELEMENTS.find(e => e.z === z);
+      if (!el) return;
+      state.currentElement = el;
+      state.lockedSelection = null;
+      state.hoveredSelection = null;
+      document.getElementById('nucleus-popup').classList.add('hidden');
+
+      buildNucleus(el);
+      rebuildElectronsOnly();
+      frameCameraForPeriod(el.period);
+      updateUI();
+      syncSelectionUI();
+    }
+
+    // =========================================================================
+    // 9. UI RENDERING (Header, Energy Panel, HUD Shell Legend, Periodic Table)
+    // =========================================================================
+    function updateUI() {
+      const el = state.currentElement;
+      const cfg = el.cfg;
+      const shells = getShellCounts(cfg);
+      const { fullStr, shortStr, valenceStr } = formatConfigs(el.z, cfg);
+
+      document.getElementById('header-z').textContent = el.z;
+      document.getElementById('header-symbol').textContent = el.sym;
+      document.getElementById('header-name').textContent = `${el.zh} (${el.en})`;
+      const catEl = document.getElementById('header-category');
+      catEl.textContent = el.cat;
+      catEl.className = `text-[11px] px-2 py-0.5 rounded-full border ${CATEGORY_STYLES[el.cat] || 'bg-slate-700 text-slate-200 border-slate-500'}`;
+      document.getElementById('header-summary').textContent = `${el.iso} · ${el.z}质子 · ${el.n}中子 · ${el.z}电子 · 最外层 ${el.outerCount}e⁻`;
+
+      document.querySelectorAll('.quick-el-btn').forEach(btn => {
+        btn.classList.toggle('active', parseInt(btn.dataset.z, 10) === el.z);
+      });
+
+      document.getElementById('exception-badge').classList.toggle('hidden', !AUFBAU_EXCEPTIONS[el.z]);
+      document.getElementById('config-short').textContent = shortStr;
+      document.getElementById('config-full').textContent = fullStr;
+      document.getElementById('outermost-count-text').textContent = `${el.outerCount} e⁻${el.isFullShell ? ' (满层)' : ''}`;
+      document.getElementById('valence-subshells-text').textContent = valenceStr;
+
+      // Color-coded K~Q shell count badges
+      document.getElementById('shell-counts').innerHTML = shells.map(s => {
+        const lv = LEVEL_COLORS[s.n] || LEVEL_COLORS[1];
+        return `<span class="px-1.5 py-0.5 rounded-md font-mono text-[11px] font-semibold border" style="color:${lv.hex}; border-color:${lv.hex}66; background:${lv.hex}18;">${s.name}:${s.count}</span>`;
+      }).join('');
+
+      // Render dynamic HUD Energy Level Color Legend Pills
+      const pillsEl = document.getElementById('shell-legend-pills');
+      pillsEl.innerHTML = shells.map((s, idx) => {
+        const lv = LEVEL_COLORS[s.n] || LEVEL_COLORS[1];
+        const isOuter = idx === shells.length - 1;
+        return `
+          <button data-n="${s.n}" class="shell-hud-pill shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-700/80 bg-slate-900/75 text-[11px] font-mono text-slate-200 cursor-pointer" title="点击高亮 ${s.name}层 (n=${s.n}) · 共 ${s.count} 个电子">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${lv.hex}; box-shadow:0 0 8px ${lv.hex};"></span>
+            <span>${s.name}(${s.n})</span>
+            <span class="text-[10px] opacity-75">${s.count}e⁻${isOuter ? '★' : ''}</span>
+          </button>
+        `;
+      }).join('');
+
+      pillsEl.querySelectorAll('.shell-hud-pill').forEach(pill => {
+        const n = parseInt(pill.dataset.n, 10);
+        pill.addEventListener('mouseenter', () => {
+          if (!state.lockedSelection) setHoveredSelection({ type: 'shell', n });
+        });
+        pill.addEventListener('mouseleave', () => {
+          if (!state.lockedSelection) setHoveredSelection(null);
+        });
+        pill.addEventListener('click', () => {
+          if (state.lockedSelection && state.lockedSelection.type === 'shell' && state.lockedSelection.n === n) {
+            setLockedSelection(null);
+          } else {
+            setLockedSelection({ type: 'shell', n });
+          }
+        });
+      });
+
+      renderEnergyDiagram(el, cfg);
+    }
+
+    function renderSpinBoxes(sub, count) {
+      const numBoxes = sub.cap / 2;
+      const lv = LEVEL_COLORS[sub.n] || LEVEL_COLORS[1];
+      let html = '';
+      for (let i = 0; i < numBoxes; i++) {
+        const hasUp = i < count;
+        const hasDown = (i + numBoxes) < count;
+        let content = '';
+        if (hasUp && hasDown) content = `<span style="color:${lv.hex}">↑</span><span class="text-slate-100">↓</span>`;
+        else if (hasUp) content = `<span style="color:${lv.hex}">↑</span>`;
+        html += `<span class="spin-box ${hasUp ? '' : 'opacity-35'}" style="${hasUp ? `border-color:${lv.hex}88; box-shadow:0 0 6px ${lv.hex}22;` : ''}">${content}</span>`;
+      }
+      return html;
+    }
+
+    function renderEnergyDiagram(el, cfg) {
+      const listEl = document.getElementById('energy-levels-list');
+      let lastOccIdx = 0;
+      AUFBAU_ORDER.forEach((s, idx) => { if (cfg[s.id] > 0) lastOccIdx = idx; });
+      const visibleSubs = AUFBAU_ORDER.slice(0, Math.min(AUFBAU_ORDER.length, lastOccIdx + 2)).reverse();
+
+      listEl.innerHTML = visibleSubs.map(sub => {
+        const count = cfg[sub.id] || 0;
+        const lv = LEVEL_COLORS[sub.n] || LEVEL_COLORS[1];
+        const sel = state.lockedSelection;
+        const isActive = sel && (sel.type === 'subshell' ? sel.id === sub.id : sel.n === sub.n);
+        return `
+          <div data-sub="${sub.id}" class="subshell-row ${isActive ? 'active-subshell' : ''} rounded-xl border border-slate-700/60 bg-slate-900/45 px-2.5 py-2 cursor-pointer flex items-center justify-between gap-2" style="border-left: 3px solid ${count > 0 ? lv.hex : '#334155'};">
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${count > 0 ? lv.hex : '#475569'}; ${count > 0 ? `box-shadow:0 0 6px ${lv.hex};` : ''}"></span>
+              <span class="w-7 font-mono text-xs font-bold" style="color:${count > 0 ? lv.hex : '#64748b'};">${sub.id}</span>
+              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${count}/${sub.cap}</span>
+              ${sub.overlap ? `<span class="text-[9px] px-1 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-400/30">${sub.overlap}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-0.5 flex-wrap justify-end">${renderSpinBoxes(sub, count)}</div>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.subshell-row').forEach(row => {
+        const subId = row.dataset.sub;
+        const subObj = AUFBAU_ORDER.find(s => s.id === subId);
+        const count = cfg[subId] || 0;
+
+        row.addEventListener('mouseenter', () => {
+          document.getElementById('quantum-info-bar').innerHTML = `
+            <span>亚层 <strong class="text-white font-mono">${subId}</strong> (${SHELL_NAMES[subObj.n - 1]}层) · n=${subObj.n}, l=${subObj.l}</span>
+            <span class="text-amber-300 font-mono">${count}/${subObj.cap} e⁻</span>
+          `;
+          if (count > 0) setHoveredSelection({ type: 'subshell', id: subId, n: subObj.n });
+        });
+        row.addEventListener('mouseleave', () => {
+          setHoveredSelection(null);
+          if (!state.lockedSelection) {
+            document.getElementById('quantum-info-bar').innerHTML = `
+              <span>悬停或点击下方亚层可与 3D 联动</span>
+              <span class="text-sky-400 font-mono">n, l</span>
+            `;
+          }
+        });
+        row.addEventListener('click', () => {
+          if (count === 0) return;
+          if (state.lockedSelection && state.lockedSelection.type === 'subshell' && state.lockedSelection.id === subId) {
+            setLockedSelection(null);
+          } else {
+            setLockedSelection({ type: 'subshell', id: subId, n: subObj.n });
+          }
+        });
+      });
+    }
+
+    function initQuickElements() {
+      const container = document.getElementById('quick-elements');
+      container.innerHTML = QUICK_Z.map(z => {
+        const el = ELEMENTS.find(e => e.z === z);
+        return `<button data-z="${el.z}" class="quick-el-btn px-2 py-1 rounded-lg border border-slate-700/70 bg-slate-900/60 hover:bg-slate-800 text-xs font-mono font-semibold text-slate-200 transition cursor-pointer" title="${el.zh} (${el.z})">${el.sym}</button>`;
+      }).join('');
+      container.querySelectorAll('.quick-el-btn').forEach(btn => {
+        btn.addEventListener('click', () => selectElement(parseInt(btn.dataset.z, 10)));
+      });
+    }
+
+    // =========================================================================
+    // 10. CLASSIC TEXTBOOK 18-COLUMN PERIODIC TABLE RENDERER
+    // =========================================================================
+    const STAIRCASE_Z = new Set([5, 14, 33, 52, 85]); // B, Si, As, Te, At
+
+    function matchesFilters(el) {
+      const q = state.searchQuery.trim().toLowerCase();
+      if (q) {
+        const matchText = el.zh.includes(q) || el.sym.toLowerCase().includes(q) || el.en.toLowerCase().includes(q) || String(el.z) === q;
+        if (!matchText) return false;
+      }
+      if (state.outerFilter !== 'all') {
+        const target = parseInt(state.outerFilter, 10);
+        if (target === 8) return el.isFullShell;
+        return el.outerCount === target;
+      }
+      return true;
+    }
+
+    function renderTileHTML(el, gridRow, gridCol) {
+      const style = CATEGORY_STYLES[el.cat] || 'bg-slate-800 text-slate-200 border-slate-600';
+      const isSelected = el.z === state.currentElement.z;
+      const isMatched = matchesFilters(el);
+      const stairClass = STAIRCASE_Z.has(el.z) ? 'stair-lb' : '';
+
+      return `
+        <button data-z="${el.z}" style="grid-row:${gridRow}; grid-column:${gridCol};"
+          class="pt-tile ${style} ${stairClass} ${isSelected ? 'pt-selected' : ''} ${!isMatched ? 'pt-dimmed' : ''}"
+          title="${el.z} ${el.zh} (${el.en}) · 最外层 ${el.outerCount}e⁻">
+          <div class="flex items-center justify-between w-full leading-none">
+            <span class="text-[10px] font-mono font-bold opacity-90">${el.z}</span>
+            <span class="text-[9px] font-mono px-1 rounded bg-slate-950/45 text-amber-300/95">${el.outerCount}e⁻</span>
+          </div>
+          <div class="flex items-baseline justify-center gap-1 my-0.5 leading-none">
+            <span class="text-sm font-bold text-white">${el.sym}</span>
+            <span class="text-xs font-semibold">${el.zh}</span>
+          </div>
+          <div class="text-[9px] font-mono text-center opacity-75 leading-none">${el.mass}</div>
+        </button>
+      `;
+    }
+
+    function renderTextbookPeriodicTable() {
+      const container = document.getElementById('ptable-textbook-container');
+      let html = '';
+
+      // --- Row 1: Column Group Headers (Traditional Roman + IUPAC + Main-group outer e-) ---
+      html += `<div style="grid-row:1; grid-column:1;" class="flex items-end justify-center pb-1 text-[10px] text-slate-500 font-semibold">周期</div>`;
+
+      const colHeaders = [
+        { col: 1,  roman: 'ⅠA', iupac: '1',  outer: '1e⁻' },
+        { col: 2,  roman: 'ⅡA', iupac: '2',  outer: '2e⁻' },
+        { col: 3,  roman: 'ⅢB', iupac: '3',  outer: '' },
+        { col: 4,  roman: 'ⅣB', iupac: '4',  outer: '' },
+        { col: 5,  roman: 'ⅤB', iupac: '5',  outer: '' },
+        { col: 6,  roman: 'ⅥB', iupac: '6',  outer: '' },
+        { col: 7,  roman: 'ⅦB', iupac: '7',  outer: '' },
+        // Cols 8-10 unified VIII header handled below
+        { col: 11, roman: 'ⅠB', iupac: '11', outer: '' },
+        { col: 12, roman: 'ⅡB', iupac: '12', outer: '' },
+        { col: 13, roman: 'ⅢA', iupac: '13', outer: '3e⁻' },
+        { col: 14, roman: 'ⅣA', iupac: '14', outer: '4e⁻' },
+        { col: 15, roman: 'ⅤA', iupac: '15', outer: '5e⁻' },
+        { col: 16, roman: 'ⅥA', iupac: '16', outer: '6e⁻' },
+        { col: 17, roman: 'ⅦA', iupac: '17', outer: '7e⁻' },
+        { col: 18, roman: '0',  iupac: '18', outer: '8e⁻' }
+      ];
+
+      colHeaders.forEach(h => {
+        html += `
+          <div style="grid-row:1; grid-column:${h.col + 1};" class="flex flex-col items-center justify-end pb-1 leading-tight">
+            <span class="text-xs font-bold text-sky-300">${h.roman}</span>
+            <span class="text-[9px] text-slate-400 font-mono">${h.iupac}${h.outer ? ` · <span class="text-amber-300/90">${h.outer}</span>` : ''}</span>
+          </div>
+        `;
+      });
+
+      // Unified VIII header spanning columns 8, 9, 10 (grid columns 9..12)
+      html += `
+        <div style="grid-row:1; grid-column:9 / span 3;" class="flex flex-col items-center justify-end pb-1 leading-tight border-b border-sky-400/35 mx-1">
+          <span class="text-xs font-bold text-sky-300">Ⅷ</span>
+          <div class="flex justify-around w-full text-[9px] text-slate-400 font-mono"><span>8</span><span>9</span><span>10</span></div>
+        </div>
+      `;
+
+      // --- Left Period Headers (Rows 2..8 correspond to Periods 1..7) ---
+      for (let p = 1; p <= 7; p++) {
+        html += `
+          <div style="grid-row:${p + 1}; grid-column:1;" class="flex flex-col items-center justify-center rounded-md bg-slate-900/60 border border-slate-800/80 text-slate-300">
+            <span class="text-xs font-bold font-mono">${p}</span>
+            <span class="text-[9px] text-sky-400/80 font-mono">${SHELL_NAMES[p - 1]}</span>
+          </div>
+        `;
+      }
+
+      // --- Top-Center Empty Space (Cols 3-12, Rows 1-3 => grid-row 2..5, grid-col 4..14) ---
+      // Textbook Sample Cell Legend + Category Color Legend
+      html += `
+        <div style="grid-row:2 / span 3; grid-column:4 / span 10;" class="rounded-xl bg-slate-900/55 border border-slate-700/60 p-2.5 flex items-center justify-between gap-4 mx-1 my-0.5">
+          <!-- Sample Cell Diagram -->
+          <div class="flex items-center gap-3 shrink-0 pl-1">
+            <div class="w-20 h-20 rounded-lg bg-emerald-500/20 border-2 border-emerald-400/60 p-1.5 flex flex-col justify-between text-emerald-100 shadow-inner">
+              <div class="flex justify-between text-[10px] font-mono leading-none">
+                <span class="font-bold">6</span>
+                <span class="text-amber-300 bg-slate-950/60 px-1 rounded">4e⁻</span>
+              </div>
+              <div class="text-center leading-none">
+                <span class="text-base font-bold text-white">C</span>
+                <span class="text-sm font-semibold ml-0.5">碳</span>
+              </div>
+              <div class="text-[10px] font-mono text-center opacity-80 leading-none">12.01</div>
+            </div>
+            <div class="text-[10px] text-slate-300 space-y-1 leading-tight">
+              <div><span class="text-white font-semibold">左上：</span>原子序数 (质子数 Z)</div>
+              <div><span class="text-amber-300 font-semibold">右上：</span>最外层活跃电子数</div>
+              <div><span class="text-white font-semibold">中部：</span>元素符号与中文名</div>
+              <div><span class="text-slate-400 font-semibold">底部：</span>相对原子质量</div>
+            </div>
+          </div>
+
+          <!-- Element Family Color Legend -->
+          <div class="flex-1 grid grid-cols-5 gap-1.5 text-[10px]">
+            ${Object.entries(CATEGORY_STYLES).map(([name, cls]) =>
+              `<div class="px-2 py-1 rounded border text-center font-medium truncate ${cls}">${name}</div>`
+            ).join('')}
+          </div>
+        </div>
+      `;
+
+      // --- Main Table Elements (Rows 2..8) ---
+      ELEMENTS.forEach(el => {
+        if (el.col !== null) {
+          html += renderTileHTML(el, el.period + 1, el.col + 1);
+        }
+      });
+
+      // --- Row 6 & Row 7 Col 3 Placeholders for Lanthanides & Actinides ---
+      html += `
+        <div style="grid-row:7; grid-column:4;" class="rounded-md bg-amber-500/15 border border-amber-400/40 flex flex-col items-center justify-center text-center p-1 text-amber-200">
+          <span class="text-[10px] font-mono font-bold">57–71</span>
+          <span class="text-[11px] font-semibold">镧系</span>
+        </div>
+        <div style="grid-row:8; grid-column:4;" class="rounded-md bg-fuchsia-500/15 border border-fuchsia-400/40 flex flex-col items-center justify-center text-center p-1 text-fuchsia-200">
+          <span class="text-[10px] font-mono font-bold">89–103</span>
+          <span class="text-[11px] font-semibold">锕系</span>
+        </div>
+      `;
+
+      // --- Gap Row (Row 9) ---
+      html += `<div style="grid-row:9; grid-column:1 / span 19;" class="h-3"></div>`;
+
+      // --- Lanthanides Row (Row 10, cols 3..17 => grid-col 4..18) ---
+      html += `<div style="grid-row:10; grid-column:1 / span 3;" class="flex items-center justify-end pr-2 text-xs font-semibold text-amber-300">镧系 (57–71)</div>`;
+      ELEMENTS.filter(e => e.z >= 57 && e.z <= 71).forEach((el, idx) => {
+        html += renderTileHTML(el, 10, 4 + idx);
+      });
+
+      // --- Actinides Row (Row 11, cols 3..17 => grid-col 4..18) ---
+      html += `<div style="grid-row:11; grid-column:1 / span 3;" class="flex items-center justify-end pr-2 text-xs font-semibold text-fuchsia-300">锕系 (89–103)</div>`;
+      ELEMENTS.filter(e => e.z >= 89 && e.z <= 103).forEach((el, idx) => {
+        html += renderTileHTML(el, 11, 4 + idx);
+      });
+
+      container.innerHTML = html;
+
+      container.querySelectorAll('.pt-tile').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectElement(parseInt(btn.dataset.z, 10));
+          document.getElementById('ptable-modal').classList.add('hidden');
+        });
+      });
+    }
+
+    // =========================================================================
+    // 11. EVENT BINDINGS
+    // =========================================================================
+    function bindControls() {
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.mode = btn.dataset.mode;
+          document.getElementById('bohr-view-options').style.display = state.mode === 'bohr' ? 'flex' : 'none';
+          rebuildElectronsOnly();
+        });
+      });
+
+      const v3d = document.getElementById('view-3d-btn');
+      const v2d = document.getElementById('view-2d-btn');
+      v3d.addEventListener('click', () => {
+        state.bohr3D = true;
+        v3d.className = 'px-2 py-0.5 rounded-md text-[11px] font-medium bg-sky-600 text-white cursor-pointer transition';
+        v2d.className = 'px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-white cursor-pointer transition';
+        rebuildElectronsOnly();
+      });
+      v2d.addEventListener('click', () => {
+        state.bohr3D = false;
+        v2d.className = 'px-2 py-0.5 rounded-md text-[11px] font-medium bg-sky-600 text-white cursor-pointer transition';
+        v3d.className = 'px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-white cursor-pointer transition';
+        rebuildElectronsOnly();
+      });
+
+      document.getElementById('play-pause-btn').addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        document.getElementById('play-icon').textContent = state.isPlaying ? '⏸' : '▶';
+        document.getElementById('play-text').textContent = state.isPlaying ? '暂停动画' : '继续动画';
+      });
+
+      document.getElementById('reset-cam-btn').addEventListener('click', () => {
+        frameCameraForPeriod(state.currentElement.period);
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        state.speed = parseFloat(e.target.value);
+        document.getElementById('speed-val').textContent = `${state.speed.toFixed(1)}x`;
+      });
+
+      document.getElementById('toggle-orbits').addEventListener('change', (e) => {
+        state.showOrbits = e.target.checked;
+        rebuildElectronsOnly();
+      });
+
+      document.getElementById('left-outer-highlight-btn').addEventListener('click', toggleOuterHighlight);
+      document.getElementById('outer-electron-card').addEventListener('click', toggleOuterHighlight);
+
+      document.getElementById('inspect-nucleus-btn').addEventListener('click', triggerNucleusInspect);
+      document.getElementById('close-nucleus-popup').addEventListener('click', () => {
+        document.getElementById('nucleus-popup').classList.add('hidden');
+      });
+
+      document.getElementById('clear-isolation-btn').addEventListener('click', () => setLockedSelection(null));
+      document.getElementById('banner-reset-btn').addEventListener('click', () => setLockedSelection(null));
+
+      // Right Energy Panel Collapse Toggle
+      let panelOpen = true;
+      document.getElementById('toggle-energy-panel').addEventListener('click', () => {
+        panelOpen = !panelOpen;
+        const panel = document.getElementById('energy-panel');
+        const arrow = document.getElementById('collapse-arrow');
+        if (panelOpen) {
+          panel.style.width = '';
+          panel.style.opacity = '1';
+          panel.style.pointerEvents = 'auto';
+          arrow.textContent = '▶';
+        } else {
+          panel.style.width = '0px';
+          panel.style.opacity = '0';
+          panel.style.pointerEvents = 'none';
+          arrow.textContent = '◀';
+        }
+      });
+
+      // Classic Textbook Periodic Table Modal Controls
+      const modal = document.getElementById('ptable-modal');
+      document.getElementById('open-ptable-btn').addEventListener('click', () => {
+        renderTextbookPeriodicTable();
+        modal.classList.remove('hidden');
+      });
+      document.getElementById('close-ptable-btn').addEventListener('click', () => {
+        modal.classList.add('hidden');
+      });
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+
+      document.getElementById('ptable-search').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderTextbookPeriodicTable();
+      });
+
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.outerFilter = btn.dataset.outer;
+          renderTextbookPeriodicTable();
+        });
+      });
+    }
+
+    // =========================================================================
+    // 12. MAIN ANIMATION LOOP
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      if (starField) {
+        starField.rotation.y += dt * 0.012;
+      }
+
+      // Nucleus hover glow, click pulse & subtle nucleon vibration
+      if (nucleusGroup) {
+        if (state.isPlaying) {
+          nucleusGroup.rotation.y += dt * 0.25 * state.speed;
+          nucleusGroup.rotation.x += dt * 0.1 * state.speed;
+        }
+        if (state.nucleusPulse > 0) {
+          state.nucleusPulse = Math.max(0, state.nucleusPulse - dt * 2.5);
+          const s = 1 + Math.sin(state.nucleusPulse * Math.PI) * 0.18;
+          nucleusGroup.scale.setScalar(s);
+        } else {
+          nucleusGroup.scale.setScalar(1);
+        }
+        if (nucleusHalo) {
+          const targetHaloOp = state.nucleusHovered ? 0.34 : 0.12;
+          nucleusHalo.material.opacity += (targetHaloOp - nucleusHalo.material.opacity) * Math.min(1, dt * 10);
+        }
+      }
+
+      if (state.mode === 'bohr') {
+        const sel = getActiveSelection();
+        const lerpRate = Math.min(1, dt * 10);
+        const pulseScale = 2.1 + Math.sin(elapsed * 5.2) * 0.2; // 1.9x ~ 2.3x breathing pulse
+
+        for (let i = 0; i < bohrRings.length; i++) {
+          const r = bohrRings[i];
+          const ringSelected = sel && sel.n === r.n;
+          const targetOp = !state.showOrbits ? 0.0 : (sel ? (ringSelected ? 0.92 : 0.12) : 0.38);
+          r.curOpacity += (targetOp - r.curOpacity) * lerpRate;
+          r.mat.opacity = r.curOpacity;
+          r.mat.color.setHex(ringSelected ? HIGHLIGHT_GLOW_HEX : r.baseColor);
+          const targetRingScale = ringSelected ? 1.008 : 1.0;
+          r.curScale += (targetRingScale - r.curScale) * lerpRate;
+          r.mesh.scale.set(r.curScale, r.curScale, 1);
+        }
+
+        for (let i = 0; i < bohrElectrons.length; i++) {
+          const e = bohrElectrons[i];
+          if (state.isPlaying) {
+            e.angle += dt * e.speed * state.speed;
+            e.mesh.position.set(Math.cos(e.angle) * e.radius, 0, Math.sin(e.angle) * e.radius);
+          }
+          const selected = isElectronSelected(e.n, e.subId, sel);
+          const targetScale = sel ? (selected ? pulseScale : 0.65) : 1.0;
+          const targetOp = sel ? (selected ? 1.0 : 0.12) : 1.0;
+
+          e.curScale += (targetScale - e.curScale) * lerpRate;
+          e.curOpacity += (targetOp - e.curOpacity) * lerpRate;
+          e.mesh.scale.setScalar(e.curScale);
+          e.mat.opacity = e.curOpacity;
+
+          if (selected) {
+            e.mat.color.setHex(HIGHLIGHT_CORE_HEX);
+            e.mat.emissive.setHex(HIGHLIGHT_GLOW_HEX);
+            e.mat.emissiveIntensity = 1.65;
+            e.spriteMat.map = highlightGlowTex;
+            e.spriteMat.opacity = 0.98;
+            e.glow.scale.set(1.05, 1.05, 1);
+          } else {
+            e.mat.color.setHex(e.baseColor);
+            e.mat.emissive.setHex(e.baseColor);
+            e.mat.emissiveIntensity = sel ? 0.1 : 0.85;
+            e.spriteMat.map = e.baseTex;
+            e.spriteMat.opacity = sel ? 0.0 : 0.72;
+            e.glow.scale.set(0.62, 0.62, 1);
+          }
+        }
+      }
+
+      if (state.mode === 'quantum') {
+        const sel = getActiveSelection();
+        const lerpRate = Math.min(1, dt * 10);
+        const pulseScale = 2.05 + Math.sin(elapsed * 5.2) * 0.2;
+
+        if (state.isPlaying && quantumGroup) quantumGroup.rotation.y += dt * 0.12 * state.speed;
+
+        for (let i = 0; i < quantumSubGroups.length; i++) {
+          const sg = quantumSubGroups[i];
+          const selected = isElectronSelected(sg.n, sg.subId, sel);
+          for (let j = 0; j < sg.lobeMats.length; j++) {
+            const lm = sg.lobeMats[j];
+            const targetOp = sel ? (selected ? Math.min(0.45, lm.baseOpacity * 1.7) : 0.08) : lm.baseOpacity;
+            lm.mat.opacity += (targetOp - lm.mat.opacity) * lerpRate;
+            if (lm.mat.color) lm.mat.color.setHex(selected ? HIGHLIGHT_GLOW_HEX : sg.baseColor);
+            if (lm.mat.emissive) {
+              lm.mat.emissive.setHex(selected ? HIGHLIGHT_GLOW_HEX : sg.baseColor);
+              lm.mat.emissiveIntensity = selected ? 0.65 : 0.28;
+            }
+          }
+        }
+
+        for (let i = 0; i < quantumParticles.length; i++) {
+          const p = quantumParticles[i];
+          if (state.isPlaying) {
+            p.theta += dt * p.speedTheta * state.speed;
+            p.phi += dt * p.speedPhi * state.speed;
+            const sinP = Math.sin(p.phi);
+            p.mesh.position.set(p.radius * sinP * Math.cos(p.theta), p.radius * Math.cos(p.phi), p.radius * sinP * Math.sin(p.theta));
+          }
+          const selected = isElectronSelected(p.n, p.subId, sel);
+          const targetScale = sel ? (selected ? pulseScale : 0.65) : 1.0;
+          const targetOp = sel ? (selected ? 1.0 : 0.12) : 1.0;
+
+          p.curScale += (targetScale - p.curScale) * lerpRate;
+          p.curOpacity += (targetOp - p.curOpacity) * lerpRate;
+          p.mesh.scale.setScalar(p.curScale);
+          p.mat.opacity = p.curOpacity;
+
+          if (selected) {
+            p.mat.color.setHex(HIGHLIGHT_CORE_HEX);
+            p.mat.emissive.setHex(HIGHLIGHT_GLOW_HEX);
+            p.mat.emissiveIntensity = 1.65;
+            p.spriteMat.map = highlightGlowTex;
+            p.spriteMat.opacity = 0.98;
+            p.glow.scale.set(1.05, 1.05, 1);
+          } else {
+            p.mat.color.setHex(p.baseColor);
+            p.mat.emissive.setHex(p.baseColor);
+            p.mat.emissiveIntensity = sel ? 0.1 : 0.85;
+            p.spriteMat.map = p.baseTex;
+            p.spriteMat.opacity = sel ? 0.0 : 0.72;
+            p.glow.scale.set(0.62, 0.62, 1);
+          }
+        }
+      }
+
+      if (state.mode === 'cloud' && state.isPlaying && cloudGroup) {
+        cloudGroup.rotation.y += dt * 0.15 * state.speed;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initThree();
+      initQuickElements();
+      bindControls();
+      selectElement(6); // Default: Carbon-12
+      animate();
+    };
+  </script>
+</body>
+</html>

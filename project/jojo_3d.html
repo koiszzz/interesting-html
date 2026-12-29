@@ -1,0 +1,3126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>JOJO 涂鸦风 3D 鹈鹕骑行漂移 | PELICAN BIZARRE RIDE</title>
+  <style>
+    /* =========================================================================
+       JOJO 漫画风 UI 全局样式（100% 纯内联 CSS，零外部依赖）
+       ========================================================================= */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #140826;
+      font-family: "Impact", "Arial Black", "Hiragino Kaku Gothic Std", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #fff;
+    }
+
+    /* 双层全屏画布：底层 WebGL2 3D，顶层 2D 漫画速度线/拟声词 */
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #glCanvas, #fxCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #glCanvas {
+      cursor: grab;
+    }
+    #glCanvas:active {
+      cursor: grabbing;
+    }
+
+    #fxCanvas {
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* 漫画网点质感通用卡片 */
+    .jojo-panel {
+      background:
+        radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px),
+        linear-gradient(135deg, rgba(36, 11, 68, 0.92), rgba(18, 6, 36, 0.94));
+      background-size: 7px 7px, 100% 100%;
+      border: 3px solid #09040f;
+      box-shadow: 5px 5px 0 #09040f, inset 0 0 0 2px rgba(255, 224, 51, 0.35);
+      border-radius: 10px;
+      transform: skewX(-6deg);
+    }
+    .jojo-panel > * {
+      transform: skewX(6deg);
+    }
+
+    /* HUD 顶层容器 */
+    #hud {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* 左上角速度与状态仪表 */
+    .speed-card {
+      padding: 10px 16px 12px;
+      min-width: 225px;
+      pointer-events: auto;
+    }
+
+    .title-tag {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      color: #ffe033;
+      text-shadow: 2px 2px 0 #09040f;
+      margin-bottom: 4px;
+    }
+
+    .title-pill {
+      background: #ff2a85;
+      color: #fff;
+      padding: 1px 6px;
+      border: 2px solid #09040f;
+      border-radius: 4px;
+      font-weight: 900;
+    }
+
+    .speed-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .speed-num {
+      font-size: 40px;
+      line-height: 1;
+      font-weight: 900;
+      color: #00f0ff;
+      text-shadow: 3px 3px 0 #09040f, -1px -1px 0 #09040f, 1px -1px 0 #09040f, -1px 1px 0 #09040f;
+      letter-spacing: 1px;
+    }
+
+    .speed-unit {
+      font-size: 13px;
+      color: #ffe033;
+      font-weight: 900;
+      margin-left: 3px;
+    }
+
+    .state-badge {
+      font-size: 12px;
+      font-weight: 900;
+      padding: 3px 8px;
+      border: 2px solid #09040f;
+      border-radius: 6px;
+      background: #4b238a;
+      color: #fff;
+      box-shadow: 2px 2px 0 #09040f;
+      transition: background 0.12s, transform 0.12s;
+      white-space: nowrap;
+    }
+    .state-badge.boost {
+      background: linear-gradient(90deg, #ff2a85, #ff9900);
+      color: #fff;
+      transform: scale(1.07);
+    }
+    .state-badge.drift {
+      background: linear-gradient(90deg, #ffe033, #00f0ff);
+      color: #09040f;
+      transform: scale(1.1);
+    }
+    .state-badge.paused {
+      background: #ffe033;
+      color: #09040f;
+    }
+
+    /* 漂移/加速能量条 */
+    .meter-wrap {
+      margin-top: 8px;
+    }
+    .meter-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.8px;
+      color: #e4d4ff;
+      margin-bottom: 3px;
+      font-weight: 800;
+    }
+    .meter-track {
+      height: 10px;
+      background: #120622;
+      border: 2px solid #09040f;
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #00f0ff, #ff2a85, #ffe033);
+      transition: width 0.05s linear;
+    }
+
+    .stats-mini {
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #d6c2ff;
+      font-weight: 700;
+    }
+    .stats-mini span b {
+      color: #ffe033;
+    }
+
+    /* 右上角漫画风控制按钮组 */
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+      pointer-events: auto;
+    }
+
+    .jojo-btn {
+      appearance: none;
+      cursor: pointer;
+      border: 3px solid #09040f;
+      border-radius: 9px;
+      padding: 8px 13px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      color: #09040f;
+      background: linear-gradient(180deg, #ffe84d 0%, #ffb800 100%);
+      box-shadow: 4px 4px 0 #09040f;
+      transform: skewX(-6deg);
+      transition: transform 0.09s ease, box-shadow 0.09s ease, filter 0.12s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .jojo-btn span {
+      transform: skewX(6deg);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .jojo-btn:hover {
+      filter: brightness(1.08);
+      transform: skewX(-6deg) translate(-1px, -1px);
+      box-shadow: 5px 5px 0 #09040f;
+    }
+    .jojo-btn:active {
+      transform: skewX(-6deg) translate(2px, 2px);
+      box-shadow: 2px 2px 0 #09040f;
+    }
+    .jojo-btn.btn-cam {
+      background: linear-gradient(180deg, #4df5ff 0%, #00b8e6 100%);
+    }
+    .jojo-btn.btn-reset {
+      background: linear-gradient(180deg, #ff63a8 0%, #e61c72 100%);
+      color: #fff;
+      text-shadow: 1px 1px 0 #09040f;
+    }
+    .jojo-btn.is-paused {
+      background: linear-gradient(180deg, #7cff5b 0%, #1ec93a 100%);
+    }
+
+    /* 中央偏离路面警示条 */
+    #offroadWarn {
+      position: absolute;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%) skewX(-8deg);
+      background: linear-gradient(90deg, #ff1e6b, #ff8c00);
+      color: #fff;
+      border: 3px solid #09040f;
+      box-shadow: 4px 4px 0 #09040f;
+      border-radius: 8px;
+      padding: 6px 16px;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-shadow: 2px 2px 0 #09040f;
+      opacity: 0;
+      transition: opacity 0.18s;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    #offroadWarn.show {
+      opacity: 1;
+    }
+
+    /* 底部快捷键提示条 */
+    .hud-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .keys-bar {
+      padding: 7px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      pointer-events: auto;
+    }
+
+    .key-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: #f4ecff;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 900;
+      background: #ffe033;
+      color: #09040f;
+      border: 2px solid #09040f;
+      border-radius: 5px;
+      box-shadow: 2px 2px 0 #09040f;
+      line-height: 1.1;
+    }
+    .kbd.hot {
+      background: #ff2a85;
+      color: #fff;
+    }
+    .kbd.cyan {
+      background: #00f0ff;
+      color: #09040f;
+    }
+
+    /* 移动端触控按键区（小屏或触控设备自动显示） */
+    .touch-controls {
+      display: none;
+      width: 100%;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding: 0 4px 4px;
+      pointer-events: none;
+    }
+    .touch-group {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .touch-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+      border: 3px solid #09040f;
+      background: rgba(34, 12, 66, 0.85);
+      color: #ffe033;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 900;
+      box-shadow: 3px 3px 0 #09040f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.05;
+      touch-action: none;
+    }
+    .touch-btn small {
+      font-size: 9px;
+      color: #fff;
+    }
+    .touch-btn.active {
+      background: #ffe033;
+      color: #09040f;
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 #09040f;
+    }
+    .touch-btn.boost-btn {
+      width: 72px;
+      background: rgba(255, 42, 133, 0.88);
+      color: #fff;
+    }
+    .touch-btn.drift-btn {
+      width: 68px;
+      background: rgba(0, 212, 255, 0.88);
+      color: #09040f;
+    }
+
+    /* WebGL2 不可用时的友好提示框 */
+    #errBox {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(16, 6, 32, 0.95);
+      padding: 24px;
+      text-align: center;
+    }
+    #errBox .jojo-panel {
+      padding: 24px 28px;
+      max-width: 460px;
+    }
+
+    @media (max-width: 820px) {
+      .speed-card { min-width: 175px; padding: 8px 12px; }
+      .speed-num { font-size: 30px; }
+      .jojo-btn { padding: 6px 10px; font-size: 12px; }
+      .keys-bar { display: none; }
+      .touch-controls { display: flex; }
+    }
+    @media (pointer: coarse) {
+      .touch-controls { display: flex; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <!-- WebGL2 3D 主画布 -->
+    <canvas id="glCanvas"></canvas>
+    <!-- 2D 漫画集中线与 JOJO 拟声词特效画布 -->
+    <canvas id="fxCanvas"></canvas>
+
+    <!-- 偏离路面警示 -->
+    <div id="offroadWarn">⚠ 偏离主路！按 R 键瞬间回正 ⚠</div>
+
+    <!-- HUD 界面 -->
+    <div id="hud">
+      <div class="hud-top">
+        <!-- 左上角速度与漂移状态 -->
+        <div class="jojo-panel speed-card">
+          <div class="title-tag">
+            <span class="title-pill">JOJO RIDE</span>
+            <span>PELICAN BIZARRE CYCLING</span>
+          </div>
+          <div class="speed-row">
+            <div>
+              <span id="speedNum" class="speed-num">0</span>
+              <span class="speed-unit">KM/H</span>
+            </div>
+            <div id="stateBadge" class="state-badge">CRUISE</div>
+          </div>
+          <div class="meter-wrap">
+            <div class="meter-labels">
+              <span>TURBO / DRIFT CHARGE</span>
+              <span id="chargePct">0%</span>
+            </div>
+            <div class="meter-track">
+              <div id="meterFill" class="meter-fill"></div>
+            </div>
+          </div>
+          <div class="stats-mini">
+            <span>里程 <b id="distNum">0 m</b></span>
+            <span>视角 <b id="camLabel">追尾</b></span>
+          </div>
+        </div>
+
+        <!-- 右上角控制按钮 -->
+        <div class="controls-bar">
+          <button id="btnPause" class="jojo-btn" title="暂停 / 继续 (快捷键 P)">
+            <span>⏸ 暂停 (P)</span>
+          </button>
+          <button id="btnCam" class="jojo-btn btn-cam" title="切换视角 (快捷键 C)">
+            <span>🎥 视角 (C)</span>
+          </button>
+          <button id="btnReset" class="jojo-btn btn-reset" title="回到路面中心 (快捷键 R)">
+            <span>↺ 回正 (R)</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <!-- 移动端触控区 -->
+        <div class="touch-controls">
+          <div class="touch-group">
+            <button class="touch-btn" data-key="a">◀<small>左转</small></button>
+            <button class="touch-btn" data-key="d">▶<small>右转</small></button>
+          </div>
+          <div class="touch-group">
+            <button class="touch-btn" data-key="w">▲<small>前进</small></button>
+            <button class="touch-btn drift-btn" data-key="s">S<small>刹/漂</small></button>
+            <button class="touch-btn boost-btn" data-key="space">⚡<small>加速</small></button>
+          </div>
+        </div>
+
+        <!-- 桌面键盘操作提示条 -->
+        <div class="jojo-panel keys-bar">
+          <span class="key-item"><span class="kbd">W</span> 前进踩踏</span>
+          <span class="key-item"><span class="kbd">A</span><span class="kbd">D</span> 左右转向</span>
+          <span class="key-item"><span class="kbd">S</span> 刹车/倒车</span>
+          <span class="key-item"><span class="kbd hot">Space</span> 按住冲刺加速</span>
+          <span class="key-item"><span class="kbd cyan">加速 + S</span> 甩尾漂移</span>
+          <span class="key-item"><span class="kbd">C</span> 切换视角</span>
+          <span class="key-item"><span class="kbd">P</span> 暂停/播放</span>
+          <span class="key-item">🖱️ 拖拽微调镜头</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- WebGL2 错误兜底框 -->
+    <div id="errBox">
+      <div class="jojo-panel">
+        <h2 style="margin:0 0 10px;color:#ffe033;">需要 WebGL2 支持</h2>
+        <p id="errMsg" style="margin:0;line-height:1.6;font-size:14px;">当前浏览器未能初始化 WebGL2 上下文，请启用硬件加速或更换现代浏览器打开。</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    /* =========================================================================
+       1. 基础数学库 (Vec3 / Mat4 / 标量工具)
+       采用标准 OpenGL 右手坐标系：+X 右, +Y 上, -Z 前；列主序 4x4 矩阵
+       ========================================================================= */
+    const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+
+    const Vec3 = {
+      create: (x = 0, y = 0, z = 0) => [x, y, z],
+      add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+      sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+      scale: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+      dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+      cross: (a, b) => [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+      ],
+      len: (a) => Math.hypot(a[0], a[1], a[2]),
+      norm: (a) => {
+        const l = Math.hypot(a[0], a[1], a[2]);
+        return l > 1e-7 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 1, 0];
+      },
+      lerp: (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+    };
+
+    const Mat4 = {
+      create: () => {
+        const m = new Float32Array(16);
+        m[0] = m[5] = m[10] = m[15] = 1;
+        return m;
+      },
+      identity: (m) => {
+        m.fill(0);
+        m[0] = m[5] = m[10] = m[15] = 1;
+        return m;
+      },
+      copy: (out, a) => { out.set(a); return out; },
+      multiply: (out, a, b) => {
+        const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+        const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+        const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+        const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+        for (let i = 0; i < 4; i++) {
+          const b0 = b[i * 4], b1 = b[i * 4 + 1], b2 = b[i * 4 + 2], b3 = b[i * 4 + 3];
+          out[i * 4]     = a00 * b0 + a10 * b1 + a20 * b2 + a30 * b3;
+          out[i * 4 + 1] = a01 * b0 + a11 * b1 + a21 * b2 + a31 * b3;
+          out[i * 4 + 2] = a02 * b0 + a12 * b1 + a22 * b2 + a32 * b3;
+          out[i * 4 + 3] = a03 * b0 + a13 * b1 + a23 * b2 + a33 * b3;
+        }
+        return out;
+      },
+      perspective: (out, fovRad, aspect, near, far) => {
+        const f = 1.0 / Math.tan(fovRad * 0.5);
+        const nf = 1.0 / (near - far);
+        out.fill(0);
+        out[0] = f / aspect;
+        out[5] = f;
+        out[10] = (far + near) * nf;
+        out[11] = -1;
+        out[14] = 2 * far * near * nf;
+        return out;
+      },
+      lookAt: (out, eye, center, up) => {
+        const z = Vec3.norm(Vec3.sub(eye, center));
+        const x = Vec3.norm(Vec3.cross(up, z));
+        const y = Vec3.cross(z, x);
+        out[0] = x[0]; out[1] = y[0]; out[2] = z[0]; out[3] = 0;
+        out[4] = x[1]; out[5] = y[1]; out[6] = z[1]; out[7] = 0;
+        out[8] = x[2]; out[9] = y[2]; out[10] = z[2]; out[11] = 0;
+        out[12] = -Vec3.dot(x, eye);
+        out[13] = -Vec3.dot(y, eye);
+        out[14] = -Vec3.dot(z, eye);
+        out[15] = 1;
+        return out;
+      },
+      /* 按 Y -> X -> Z 欧拉角（适用于载具航向 Yaw -> 俯仰 Pitch -> 侧倾 Roll）生成 TRS 矩阵 */
+      composeYXZ: (out, pos, rot, scl) => {
+        const cx = Math.cos(rot[0]), sx = Math.sin(rot[0]);
+        const cy = Math.cos(rot[1]), sy = Math.sin(rot[1]);
+        const cz = Math.cos(rot[2]), sz = Math.sin(rot[2]);
+        const sxv = scl[0], syv = scl[1], szv = scl[2];
+
+        out[0]  = (cy * cz + sy * sx * sz) * sxv;
+        out[1]  = (cx * sz) * sxv;
+        out[2]  = (-sy * cz + cy * sx * sz) * sxv;
+        out[3]  = 0;
+
+        out[4]  = (-cy * sz + sy * sx * cz) * syv;
+        out[5]  = (cx * cz) * syv;
+        out[6]  = (sy * sz + cy * sx * cz) * syv;
+        out[7]  = 0;
+
+        out[8]  = (sy * cx) * szv;
+        out[9]  = (-sx) * szv;
+        out[10] = (cy * cx) * szv;
+        out[11] = 0;
+
+        out[12] = pos[0];
+        out[13] = pos[1];
+        out[14] = pos[2];
+        out[15] = 1;
+        return out;
+      },
+      /* 将单位沿 Y 轴 [-0.5, 0.5] 的几何体精准拉伸并定向到两点 A -> B 之间 */
+      setSegmentMatrix: (out, a, b, radX = 1, radZ = 1) => {
+        const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1e-6) {
+          Mat4.identity(out);
+          out[12] = a[0]; out[13] = a[1]; out[14] = a[2];
+          return out;
+        }
+        const uy = [dx / len, dy / len, dz / len];
+        const ref = Math.abs(uy[1]) < 0.96 ? [0, 1, 0] : [1, 0, 0];
+        const ux = Vec3.norm(Vec3.cross(ref, uy));
+        const uz = Vec3.cross(ux, uy);
+
+        out[0] = ux[0] * radX; out[1] = ux[1] * radX; out[2] = ux[2] * radX; out[3] = 0;
+        out[4] = uy[0] * len;  out[5] = uy[1] * len;  out[6] = uy[2] * len;  out[7] = 0;
+        out[8] = uz[0] * radZ; out[9] = uz[1] * radZ; out[10] = uz[2] * radZ; out[11] = 0;
+        out[12] = (a[0] + b[0]) * 0.5;
+        out[13] = (a[1] + b[1]) * 0.5;
+        out[14] = (a[2] + b[2]) * 0.5;
+        out[15] = 1;
+        return out;
+      },
+      transformPoint: (m, p) => [
+        m[0] * p[0] + m[4] * p[1] + m[8]  * p[2] + m[12],
+        m[1] * p[0] + m[5] * p[1] + m[9]  * p[2] + m[13],
+        m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]
+      ]
+    };
+
+    /* 2-Bone 精确解析逆向运动学（IK），用于鹈鹕双腿锁死踏板 & 双翅紧握车把 */
+    function solveTwoBoneIK(root, target, L1, L2, poleDir) {
+      const diff = Vec3.sub(target, root);
+      const rawDist = Vec3.len(diff);
+      const minD = Math.abs(L1 - L2) + 0.004;
+      const maxD = L1 + L2 - 0.004;
+      const d = clamp(rawDist, minD, maxD);
+      const u = rawDist > 1e-6 ? Vec3.scale(diff, 1 / rawDist) : [0, -1, 0];
+
+      const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+      const along = L1 * cosA;
+      const height = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+
+      // 将极向量投影到垂直于 root->target 的平面上
+      const pDotU = Vec3.dot(poleDir, u);
+      let bend = [
+        poleDir[0] - u[0] * pDotU,
+        poleDir[1] - u[1] * pDotU,
+        poleDir[2] - u[2] * pDotU
+      ];
+      const bLen = Vec3.len(bend);
+      bend = bLen > 1e-5 ? Vec3.scale(bend, 1 / bLen) : [0, 0, -1];
+
+      const joint = [
+        root[0] + u[0] * along + bend[0] * height,
+        root[1] + u[1] * along + bend[1] * height,
+        root[2] + u[2] * along + bend[2] * height
+      ];
+      return joint;
+    }
+
+    /* =========================================================================
+       2. 纯内联类 Three.js WebGL2 渲染架构（Scene / Node3D / Mesh / Shaders）
+       ========================================================================= */
+    class Node3D {
+      constructor() {
+        this.position = [0, 0, 0];
+        this.rotation = [0, 0, 0];
+        this.scale = [1, 1, 1];
+        this.useCustomMatrix = false;
+        this.localMatrix = Mat4.create();
+        this.worldMatrix = Mat4.create();
+        this.children = [];
+        this.visible = true;
+      }
+      add(child) {
+        this.children.push(child);
+        return child;
+      }
+      remove(child) {
+        const i = this.children.indexOf(child);
+        if (i !== -1) this.children.splice(i, 1);
+      }
+      setPos(x, y, z) { this.position[0] = x; this.position[1] = y; this.position[2] = z; return this; }
+      setRot(x, y, z) { this.rotation[0] = x; this.rotation[1] = y; this.rotation[2] = z; return this; }
+      setScale(x, y, z) {
+        if (y === undefined) { this.scale[0] = this.scale[1] = this.scale[2] = x; }
+        else { this.scale[0] = x; this.scale[1] = y; this.scale[2] = z; }
+        return this;
+      }
+      updateWorldMatrix(parentWorld) {
+        if (!this.useCustomMatrix) {
+          Mat4.composeYXZ(this.localMatrix, this.position, this.rotation, this.scale);
+        }
+        if (parentWorld) {
+          Mat4.multiply(this.worldMatrix, parentWorld, this.localMatrix);
+        } else {
+          Mat4.copy(this.worldMatrix, this.localMatrix);
+        }
+        for (let i = 0; i < this.children.length; i++) {
+          this.children[i].updateWorldMatrix(this.worldMatrix);
+        }
+      }
+    }
+
+    class Mesh extends Node3D {
+      constructor(geometry, material = {}) {
+        super();
+        this.geometry = geometry;
+        this.material = Object.assign({
+          color: [1, 1, 1],
+          rimColor: [0.0, 0.95, 1.0],
+          rimStrength: 0.72,
+          hatchStrength: 0.75,
+          outlineWidth: 0.016,
+          specular: 0.35,
+          unlit: false,
+          noOutline: false,
+          doubleSided: false,
+          useVertexColor: false,
+          alpha: 1.0
+        }, material);
+      }
+    }
+
+    /* =========================================================================
+       3. 程序化 3D 几何体构建器（带平滑焊接轮廓法线，保证反转外壳描边严丝合缝）
+       ========================================================================= */
+    const Geo = {
+      /* 根据顶点位置焊接平均法线，解决硬边模型反转法线描边裂口问题 */
+      computeSmoothOutlineNormals(pos, norm) {
+        const count = pos.length / 3;
+        const map = new Map();
+        for (let i = 0; i < count; i++) {
+          const kx = Math.round(pos[i * 3] * 1000);
+          const ky = Math.round(pos[i * 3 + 1] * 1000);
+          const kz = Math.round(pos[i * 3 + 2] * 1000);
+          const key = kx + "," + ky + "," + kz;
+          let acc = map.get(key);
+          if (!acc) { acc = [0, 0, 0]; map.set(key, acc); }
+          acc[0] += norm[i * 3];
+          acc[1] += norm[i * 3 + 1];
+          acc[2] += norm[i * 3 + 2];
+        }
+        const out = new Float32Array(pos.length);
+        for (let i = 0; i < count; i++) {
+          const key = Math.round(pos[i * 3] * 1000) + "," +
+                      Math.round(pos[i * 3 + 1] * 1000) + "," +
+                      Math.round(pos[i * 3 + 2] * 1000);
+          const acc = map.get(key);
+          const l = Math.hypot(acc[0], acc[1], acc[2]) || 1;
+          out[i * 3] = acc[0] / l;
+          out[i * 3 + 1] = acc[1] / l;
+          out[i * 3 + 2] = acc[2] / l;
+        }
+        return out;
+      },
+
+      create(gl, data) {
+        const pos = data.pos instanceof Float32Array ? data.pos : new Float32Array(data.pos);
+        const norm = data.norm instanceof Float32Array ? data.norm : new Float32Array(data.norm);
+        const col = data.col
+          ? (data.col instanceof Float32Array ? data.col : new Float32Array(data.col))
+          : new Float32Array(pos.length).fill(1);
+        const outNorm = data.outNorm || Geo.computeSmoothOutlineNormals(pos, norm);
+        const use32 = (pos.length / 3) > 65535;
+        const idx = data.idx instanceof Uint32Array || data.idx instanceof Uint16Array
+          ? data.idx
+          : (use32 ? new Uint32Array(data.idx) : new Uint16Array(data.idx));
+
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+
+        const mkBuf = (loc, arr) => {
+          const b = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, b);
+          gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+          return b;
+        };
+
+        const bPos = mkBuf(0, pos);
+        const bNorm = mkBuf(1, norm);
+        const bCol = mkBuf(2, col);
+        const bOut = mkBuf(3, outNorm);
+
+        const bIdx = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bIdx);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+
+        gl.bindVertexArray(null);
+        return {
+          vao,
+          buffers: [bPos, bNorm, bCol, bOut, bIdx],
+          count: idx.length,
+          indexType: idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+          dispose() {
+            gl.deleteVertexArray(vao);
+            for (const b of this.buffers) gl.deleteBuffer(b);
+          }
+        };
+      },
+
+      /* 合并多个带局部变换与顶色的子几何数据 */
+      mergeRaw(parts) {
+        let vTotal = 0, iTotal = 0;
+        for (const p of parts) {
+          vTotal += p.pos.length / 3;
+          iTotal += p.idx.length;
+        }
+        const pos = new Float32Array(vTotal * 3);
+        const norm = new Float32Array(vTotal * 3);
+        const col = new Float32Array(vTotal * 3);
+        const idx = vTotal > 65535 ? new Uint32Array(iTotal) : new Uint16Array(iTotal);
+
+        let vOff = 0, iOff = 0;
+        for (const p of parts) {
+          const vc = p.pos.length / 3;
+          const m = p.matrix;
+          const c = p.color || [1, 1, 1];
+          for (let i = 0; i < vc; i++) {
+            let x = p.pos[i * 3], y = p.pos[i * 3 + 1], z = p.pos[i * 3 + 2];
+            let nx = p.norm[i * 3], ny = p.norm[i * 3 + 1], nz = p.norm[i * 3 + 2];
+            if (m) {
+              const tx = m[0] * x + m[4] * y + m[8] * z + m[12];
+              const ty = m[1] * x + m[5] * y + m[9] * z + m[13];
+              const tz = m[2] * x + m[6] * y + m[10] * z + m[14];
+              x = tx; y = ty; z = tz;
+              // 法线近似变换（对旋转+均匀缩放精确；若非均匀缩放也能保持良好方向）
+              const rnx = m[0] * nx + m[4] * ny + m[8] * nz;
+              const rny = m[1] * nx + m[5] * ny + m[9] * nz;
+              const rnz = m[2] * nx + m[6] * ny + m[10] * nz;
+              const nl = Math.hypot(rnx, rny, rnz) || 1;
+              nx = rnx / nl; ny = rny / nl; nz = rnz / nl;
+            }
+            const o = (vOff + i) * 3;
+            pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+            norm[o] = nx; norm[o + 1] = ny; norm[o + 2] = nz;
+            if (p.col) {
+              col[o] = p.col[i * 3] * c[0];
+              col[o + 1] = p.col[i * 3 + 1] * c[1];
+              col[o + 2] = p.col[i * 3 + 2] * c[2];
+            } else {
+              col[o] = c[0]; col[o + 1] = c[1]; col[o + 2] = c[2];
+            }
+          }
+          for (let i = 0; i < p.idx.length; i++) {
+            idx[iOff + i] = p.idx[i] + vOff;
+          }
+          vOff += vc;
+          iOff += p.idx.length;
+        }
+        return { pos, norm, col, idx };
+      },
+
+      ellipsoidRaw(rx = 1, ry = 1, rz = 1, segW = 16, segH = 12) {
+        const pos = [], norm = [], idx = [];
+        for (let y = 0; y <= segH; y++) {
+          const v = y / segH;
+          const phi = v * Math.PI;
+          const sinP = Math.sin(phi), cosP = Math.cos(phi);
+          for (let x = 0; x <= segW; x++) {
+            const u = x / segW;
+            const theta = u * Math.PI * 2;
+            const sx = sinP * Math.cos(theta);
+            const sy = cosP;
+            const sz = sinP * Math.sin(theta);
+            pos.push(sx * rx, sy * ry, sz * rz);
+            const nx = sx / rx, ny = sy / ry, nz = sz / rz;
+            const nl = Math.hypot(nx, ny, nz) || 1;
+            norm.push(nx / nl, ny / nl, nz / nl);
+          }
+        }
+        for (let y = 0; y < segH; y++) {
+          for (let x = 0; x < segW; x++) {
+            const a = y * (segW + 1) + x;
+            const b = a + segW + 1;
+            idx.push(a, a + 1, b, b, a + 1, b + 1);
+          }
+        }
+        return { pos, norm, idx };
+      },
+
+      cylinderRaw(rTop = 0.5, rBot = 0.5, h = 1, segs = 14, caps = true) {
+        const pos = [], norm = [], idx = [];
+        const half = h * 0.5;
+        const slope = (rBot - rTop) / h;
+        for (let y = 0; y <= 1; y++) {
+          const py = y === 0 ? half : -half;
+          const r = y === 0 ? rTop : rBot;
+          for (let i = 0; i <= segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            pos.push(ca * r, py, sa * r);
+            const nl = Math.hypot(ca, slope, sa) || 1;
+            norm.push(ca / nl, slope / nl, sa / nl);
+          }
+        }
+        const stride = segs + 1;
+        for (let i = 0; i < segs; i++) {
+          const a = i, b = i + stride;
+          idx.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+        if (caps) {
+          if (rTop > 1e-5) {
+            const cIdx = pos.length / 3;
+            pos.push(0, half, 0); norm.push(0, 1, 0);
+            for (let i = 0; i <= segs; i++) {
+              const a = (i / segs) * Math.PI * 2;
+              pos.push(Math.cos(a) * rTop, half, Math.sin(a) * rTop);
+              norm.push(0, 1, 0);
+            }
+            for (let i = 0; i < segs; i++) idx.push(cIdx, cIdx + 1 + i + 1, cIdx + 1 + i);
+          }
+          if (rBot > 1e-5) {
+            const cIdx = pos.length / 3;
+            pos.push(0, -half, 0); norm.push(0, -1, 0);
+            for (let i = 0; i <= segs; i++) {
+              const a = (i / segs) * Math.PI * 2;
+              pos.push(Math.cos(a) * rBot, -half, Math.sin(a) * rBot);
+              norm.push(0, -1, 0);
+            }
+            for (let i = 0; i < segs; i++) idx.push(cIdx, cIdx + 1 + i, cIdx + 1 + i + 1);
+          }
+        }
+        return { pos, norm, idx };
+      },
+
+      boxRaw(w = 1, h = 1, d = 1) {
+        const x = w * 0.5, y = h * 0.5, z = d * 0.5;
+        const faces = [
+          { n: [0, 0, 1],  v: [[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]] },
+          { n: [0, 0, -1], v: [[x,-y,-z],[-x,-y,-z],[-x,y,-z],[x,y,-z]] },
+          { n: [1, 0, 0],  v: [[x,-y,z],[x,-y,-z],[x,y,-z],[x,y,z]] },
+          { n: [-1, 0, 0], v: [[-x,-y,-z],[-x,-y,z],[-x,y,z],[-x,y,-z]] },
+          { n: [0, 1, 0],  v: [[-x,y,z],[x,y,z],[x,y,-z],[-x,y,-z]] },
+          { n: [0, -1, 0], v: [[-x,-y,-z],[x,-y,-z],[x,-y,z],[-x,-y,z]] }
+        ];
+        const pos = [], norm = [], idx = [];
+        let base = 0;
+        for (const f of faces) {
+          for (const p of f.v) {
+            pos.push(p[0], p[1], p[2]);
+            norm.push(f.n[0], f.n[1], f.n[2]);
+          }
+          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          base += 4;
+        }
+        return { pos, norm, idx };
+      },
+
+      /* 绕 X 轴位于 YZ 平面的轮胎/轮圈环面（完美匹配自行车车轮局部坐标系） */
+      torusXRaw(majorR = 0.34, minorR = 0.045, segMaj = 28, segMin = 12) {
+        const pos = [], norm = [], idx = [];
+        for (let i = 0; i <= segMaj; i++) {
+          const u = (i / segMaj) * Math.PI * 2;
+          const cu = Math.cos(u), su = Math.sin(u);
+          for (let j = 0; j <= segMin; j++) {
+            const v = (j / segMin) * Math.PI * 2;
+            const cv = Math.cos(v), sv = Math.sin(v);
+            const r = majorR + minorR * cv;
+            const px = minorR * sv;
+            const py = r * cu;
+            const pz = r * su;
+            pos.push(px, py, pz);
+            norm.push(sv, cv * cu, cv * su);
+          }
+        }
+        const stride = segMin + 1;
+        for (let i = 0; i < segMaj; i++) {
+          for (let j = 0; j < segMin; j++) {
+            const a = i * stride + j;
+            const b = a + stride;
+            idx.push(a, b, a + 1, b, b + 1, a + 1);
+          }
+        }
+        return { pos, norm, idx };
+      },
+
+      /* 雕塑感鹈鹕带钩长上喙（沿 -Z 方向伸出） */
+      pelicanUpperBeakRaw() {
+        const rings = [
+          { z:  0.02, y:  0.025, w: 0.088, hTop: 0.068, hBot: 0.008 },
+          { z: -0.08, y:  0.020, w: 0.072, hTop: 0.056, hBot: 0.006 },
+          { z: -0.22, y:  0.012, w: 0.060, hTop: 0.042, hBot: 0.005 },
+          { z: -0.36, y:  0.004, w: 0.050, hTop: 0.030, hBot: 0.004 },
+          { z: -0.46, y: -0.008, w: 0.032, hTop: 0.022, hBot: 0.004 },
+          { z: -0.51, y: -0.034, w: 0.010, hTop: 0.012, hBot: 0.006 }, // 标志性下弯喙钩
+          { z: -0.52, y: -0.052, w: 0.003, hTop: 0.004, hBot: 0.004 }
+        ];
+        return Geo.loftRings(rings, 12);
+      },
+
+      /* 标志性鹈鹕大弹性喉囊（悬挂在上喙下方） */
+      pelicanPouchRaw() {
+        const rings = [
+          { z:  0.02, y: -0.015, w: 0.078, hTop: 0.022, hBot: 0.075 },
+          { z: -0.08, y: -0.028, w: 0.082, hTop: 0.025, hBot: 0.135 },
+          { z: -0.20, y: -0.032, w: 0.074, hTop: 0.024, hBot: 0.145 },
+          { z: -0.32, y: -0.026, w: 0.058, hTop: 0.020, hBot: 0.102 },
+          { z: -0.42, y: -0.016, w: 0.034, hTop: 0.014, hBot: 0.044 },
+          { z: -0.47, y: -0.010, w: 0.008, hTop: 0.006, hBot: 0.010 }
+        ];
+        return Geo.loftRings(rings, 12);
+      },
+
+      /* 通用截面放样器（生成平滑封闭曲面） */
+      loftRings(rings, segs) {
+        const pos = [], norm = [], idx = [];
+        for (let r = 0; r < rings.length; r++) {
+          const rg = rings[r];
+          for (let i = 0; i <= segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            const px = ca * rg.w;
+            const py = rg.y + (sa >= 0 ? sa * rg.hTop : sa * rg.hBot);
+            const pz = rg.z;
+            pos.push(px, py, pz);
+            norm.push(ca, sa, 0);
+          }
+        }
+        const stride = segs + 1;
+        for (let r = 0; r < rings.length - 1; r++) {
+          for (let i = 0; i < segs; i++) {
+            const a = r * stride + i;
+            const b = a + stride;
+            idx.push(a, a + 1, b, b, a + 1, b + 1);
+          }
+        }
+        // 重新计算精确面法线并顶点平均
+        const nAcc = new Float32Array(pos.length);
+        for (let t = 0; t < idx.length; t += 3) {
+          const i0 = idx[t] * 3, i1 = idx[t + 1] * 3, i2 = idx[t + 2] * 3;
+          const e1x = pos[i1] - pos[i0], e1y = pos[i1 + 1] - pos[i0 + 1], e1z = pos[i1 + 2] - pos[i0 + 2];
+          const e2x = pos[i2] - pos[i0], e2y = pos[i2 + 1] - pos[i0 + 1], e2z = pos[i2 + 2] - pos[i0 + 2];
+          const nx = e1y * e2z - e1z * e2y;
+          const ny = e1z * e2x - e1x * e2z;
+          const nz = e1x * e2y - e1y * e2x;
+          nAcc[i0] += nx; nAcc[i0 + 1] += ny; nAcc[i0 + 2] += nz;
+          nAcc[i1] += nx; nAcc[i1 + 1] += ny; nAcc[i1 + 2] += nz;
+          nAcc[i2] += nx; nAcc[i2 + 1] += ny; nAcc[i2 + 2] += nz;
+        }
+        for (let i = 0; i < nAcc.length; i += 3) {
+          const l = Math.hypot(nAcc[i], nAcc[i + 1], nAcc[i + 2]) || 1;
+          norm[i] = nAcc[i] / l;
+          norm[i + 1] = nAcc[i + 1] / l;
+          norm[i + 2] = nAcc[i + 2] / l;
+        }
+        return { pos, norm, idx };
+      },
+
+      /* 鹈鹕三趾蹼足（平放于踏板上） */
+      webbedFootRaw() {
+        const parts = [];
+        const m = Mat4.create();
+        // 足跟块
+        Mat4.composeYXZ(m, [0, 0.015, 0.01], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.boxRaw(0.085, 0.028, 0.095), matrix: new Float32Array(m), color: [1.0, 0.56, 0.08] });
+        // 蹼膜扇形
+        Mat4.composeYXZ(m, [0, 0.011, -0.055], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.boxRaw(0.145, 0.018, 0.095), matrix: new Float32Array(m), color: [1.0, 0.45, 0.06] });
+        // 三根趾骨
+        const angles = [-0.28, 0, 0.28];
+        for (const a of angles) {
+          Mat4.composeYXZ(m, [Math.sin(a) * 0.075, 0.016, -0.075], [0, -a, 0], [1, 1, 1]);
+          parts.push({ ...Geo.boxRaw(0.026, 0.024, 0.125), matrix: new Float32Array(m), color: [1.0, 0.62, 0.10] });
+        }
+        return Geo.mergeRaw(parts);
+      }
+    };
+
+    /* =========================================================================
+       4. WebGL2 JOJO 漫画着色器系统
+          - Sky Shader：紫金撞色天空 + 巨大漫画太阳 + 半调射线
+          - Cel + Cross-Hatch Shader：三段式赛璐珞 + 屏幕空间斜线排线阴影 + 边缘光
+          - Inverted-Hull Outline Shader：正面剔除沿平滑法线外扩粗黑墨线
+       ========================================================================= */
+    const SHADERS = {
+      skyVS: `#version 300 es
+        precision highp float;
+        const vec2 P[3] = vec2[](vec2(-1.0,-1.0), vec2(3.0,-1.0), vec2(-1.0,3.0));
+        out vec2 vUv;
+        void main() {
+          vUv = P[gl_VertexID] * 0.5 + 0.5;
+          gl_Position = vec4(P[gl_VertexID], 0.9999, 1.0);
+        }
+      `,
+      skyFS: `#version 300 es
+        precision highp float;
+        in vec2 vUv;
+        uniform vec3 uCamForward;
+        uniform vec3 uCamRight;
+        uniform vec3 uCamUp;
+        uniform float uAspect;
+        uniform float uTanHalfFov;
+        uniform vec3 uSunDir;
+        uniform float uTime;
+        uniform float uBoost;
+        out vec4 fragColor;
+
+        void main() {
+          vec2 ndc = vUv * 2.0 - 1.0;
+          vec3 dir = normalize(
+            uCamForward +
+            uCamRight * (ndc.x * uAspect * uTanHalfFov) +
+            uCamUp * (ndc.y * uTanHalfFov)
+          );
+
+          float h = clamp(dir.y, -0.25, 1.0);
+
+          // JOJO 标志性高饱和撞色紫金黄昏天空
+          vec3 colHorizon = vec3(1.00, 0.72, 0.18); // 炽烈金黄
+          vec3 colMid     = vec3(0.86, 0.18, 0.54); // 狂野品红
+          vec3 colZenith  = vec3(0.18, 0.05, 0.36); // 深邃荒木紫
+          vec3 colGround  = vec3(0.24, 0.10, 0.34);
+
+          vec3 sky;
+          if (h < 0.0) {
+            sky = mix(colHorizon * 0.78, colGround, smoothstep(0.0, -0.22, h));
+          } else if (h < 0.28) {
+            sky = mix(colHorizon, colMid, smoothstep(0.0, 0.28, h));
+          } else {
+            sky = mix(colMid, colZenith, smoothstep(0.28, 0.85, h));
+          }
+
+          // 漫画阶梯色带感 + 顶部轻度半调网点
+          vec2 dotGrid = fract(gl_FragCoord.xy / 9.0) - 0.5;
+          float dotMask = step(length(dotGrid), 0.24 * smoothstep(0.25, 0.85, h));
+          sky = mix(sky, vec3(0.08, 0.02, 0.18), dotMask * 0.26);
+
+          // 巨大荒木漫画太阳 + 放射状漫画光束
+          float sunDot = dot(dir, normalize(uSunDir));
+          float sunDisc = smoothstep(0.972, 0.975, sunDot);
+          float sunRing = smoothstep(0.964, 0.967, sunDot) - sunDisc;
+          float sunHalo = pow(max(sunDot, 0.0), 14.0);
+
+          // 旋转漫画射线
+          vec3 sRight = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir));
+          vec3 sUp = cross(uSunDir, sRight);
+          float ang = atan(dot(dir, sUp), dot(dir, sRight));
+          float rays = step(0.15, sin(ang * 14.0 + uTime * 0.35));
+          sky += vec3(1.0, 0.88, 0.30) * rays * sunHalo * 0.34;
+          sky += vec3(1.0, 0.45, 0.75) * sunHalo * 0.28;
+
+          // 太阳外黑边与金白核心
+          sky = mix(sky, vec3(0.06, 0.02, 0.12), sunRing * 0.92);
+          sky = mix(sky, vec3(1.0, 0.95, 0.62), sunDisc);
+
+          // 冲刺时天空边缘略微偏向电光紫品红
+          sky = mix(sky, sky * vec3(1.12, 0.90, 1.18), uBoost * 0.35);
+
+          fragColor = vec4(sky, 1.0);
+        }
+      `,
+
+      celVS: `#version 300 es
+        precision highp float;
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNorm;
+        layout(location = 2) in vec3 aCol;
+
+        uniform mat4 uModel;
+        uniform mat4 uViewProj;
+
+        out vec3 vWorldPos;
+        out vec3 vNormal;
+        out vec3 vCol;
+
+        void main() {
+          vec4 wp = uModel * vec4(aPos, 1.0);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(uModel) * aNorm);
+          vCol = aCol;
+          gl_Position = uViewProj * wp;
+        }
+      `,
+
+      celFS: `#version 300 es
+        precision highp float;
+        in vec3 vWorldPos;
+        in vec3 vNormal;
+        in vec3 vCol;
+
+        uniform vec3 uBaseColor;
+        uniform float uUseVertexColor;
+        uniform vec3 uLightDir;
+        uniform vec3 uCamPos;
+        uniform vec3 uRimColor;
+        uniform float uRimStrength;
+        uniform float uHatchStrength;
+        uniform float uSpecular;
+        uniform float uUnlit;
+        uniform float uAlpha;
+        uniform vec3 uFogColor;
+
+        out vec4 fragColor;
+
+        void main() {
+          vec3 base = mix(uBaseColor, vCol * uBaseColor, uUseVertexColor);
+          float dist = length(uCamPos - vWorldPos);
+          float fog = smoothstep(95.0, 310.0, dist);
+
+          if (uUnlit > 0.5) {
+            vec3 outC = mix(base, uFogColor, fog);
+            fragColor = vec4(outC, uAlpha);
+            return;
+          }
+
+          vec3 N = normalize(vNormal);
+          vec3 L = normalize(uLightDir);
+          vec3 V = normalize(uCamPos - vWorldPos);
+          float NdotL = dot(N, L);
+
+          // 三段式高对比度赛璐珞卡通明暗
+          vec3 litCol;
+          if (NdotL > 0.48) {
+            litCol = base * 1.14 + vec3(0.05, 0.04, 0.01);
+          } else if (NdotL > 0.08) {
+            litCol = base * 0.88;
+          } else {
+            // 深暗部带荒木标志性冷紫墨影
+            litCol = mix(base * 0.44, vec3(0.16, 0.05, 0.28), 0.36);
+          }
+
+          // 屏幕空间漫画斜线排线阴影（Cross-Hatching，随距离平滑减弱避免摩尔纹）
+          float hatchFade = (1.0 - smoothstep(24.0, 95.0, dist)) * uHatchStrength;
+          if (hatchFade > 0.01) {
+            vec2 sc = gl_FragCoord.xy;
+            float stripe1 = sin((sc.x + sc.y) * 0.92);
+            float stripe2 = sin((sc.x - sc.y) * 0.92);
+            float ink1 = step(0.60, stripe1) * smoothstep(0.24, -0.02, NdotL);
+            float ink2 = step(0.70, stripe2) * smoothstep(-0.14, -0.40, NdotL);
+            float ink = clamp(ink1 * 0.55 + ink2 * 0.45, 0.0, 0.82) * hatchFade;
+            litCol = mix(litCol, vec3(0.05, 0.02, 0.11), ink);
+          }
+
+          // 赛璐珞硬边高光点
+          vec3 H = normalize(L + V);
+          float spec = step(0.93, pow(max(dot(N, H), 0.0), 28.0)) * uSpecular;
+          litCol += vec3(1.0, 0.97, 0.82) * spec;
+
+          // JOJO 戏剧性边缘光（Rim Light）
+          float fres = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+          float rimMask = smoothstep(0.46, 0.56, fres) * smoothstep(-0.35, 0.35, NdotL + 0.3);
+          litCol = mix(litCol, uRimColor, rimMask * uRimStrength * 0.68);
+
+          vec3 finalCol = mix(litCol, uFogColor, fog);
+          fragColor = vec4(finalCol, uAlpha);
+        }
+      `,
+
+      outlineVS: `#version 300 es
+        precision highp float;
+        layout(location = 0) in vec3 aPos;
+        layout(location = 3) in vec3 aOutNorm;
+
+        uniform mat4 uModel;
+        uniform mat4 uViewProj;
+        uniform vec3 uCamPos;
+        uniform float uOutlineWidth;
+
+        out float vDist;
+
+        void main() {
+          vec4 wp = uModel * vec4(aPos, 1.0);
+          vec3 wn = normalize(mat3(uModel) * aOutNorm);
+          float dist = length(uCamPos - wp.xyz);
+          vDist = dist;
+          // 依据相机距离温和补偿粗细，近处精致、远处保持鲜明漫画轮廓
+          float thick = uOutlineWidth * clamp(dist * 0.145, 0.72, 2.8);
+          wp.xyz += wn * thick;
+          gl_Position = uViewProj * wp;
+        }
+      `,
+
+      outlineFS: `#version 300 es
+        precision highp float;
+        in float vDist;
+        uniform vec3 uFogColor;
+        out vec4 fragColor;
+        void main() {
+          float fog = smoothstep(95.0, 290.0, vDist);
+          vec3 ink = vec3(0.05, 0.02, 0.09);
+          fragColor = vec4(mix(ink, uFogColor, fog), 1.0);
+        }
+      `
+    };
+
+    function compileShader(gl, type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        throw new Error("Shader compile error: " + gl.getShaderInfoLog(sh));
+      }
+      return sh;
+    }
+
+    function createProgram(gl, vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl, gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, compileShader(gl, gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error("Program link error: " + gl.getProgramInfoLog(p));
+      }
+      return p;
+    }
+
+    class WebGLRenderer {
+      constructor(canvas) {
+        const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+        if (!gl) throw new Error("浏览器不支持 WebGL2");
+        this.gl = gl;
+        this.canvas = canvas;
+
+        this.skyProg = createProgram(gl, SHADERS.skyVS, SHADERS.skyFS);
+        this.celProg = createProgram(gl, SHADERS.celVS, SHADERS.celFS);
+        this.outProg = createProgram(gl, SHADERS.outlineVS, SHADERS.outlineFS);
+        this.emptyVAO = gl.createVertexArray();
+
+        this.uSky = this.getUniforms(this.skyProg, [
+          "uCamForward", "uCamRight", "uCamUp", "uAspect", "uTanHalfFov", "uSunDir", "uTime", "uBoost"
+        ]);
+        this.uCel = this.getUniforms(this.celProg, [
+          "uModel", "uViewProj", "uBaseColor", "uUseVertexColor", "uLightDir", "uCamPos",
+          "uRimColor", "uRimStrength", "uHatchStrength", "uSpecular", "uUnlit", "uAlpha", "uFogColor"
+        ]);
+        this.uOut = this.getUniforms(this.outProg, [
+          "uModel", "uViewProj", "uCamPos", "uOutlineWidth", "uFogColor"
+        ]);
+
+        gl.enable(gl.DEPTH_TEST);
+        gl.enable(gl.CULL_FACE);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+        this.viewMat = Mat4.create();
+        this.projMat = Mat4.create();
+        this.viewProj = Mat4.create();
+        this.drawList = [];
+      }
+
+      getUniforms(prog, names) {
+        const out = {};
+        for (const n of names) out[n] = this.gl.getUniformLocation(prog, n);
+        return out;
+      }
+
+      collect(node) {
+        if (!node.visible) return;
+        if (node.geometry) this.drawList.push(node);
+        for (let i = 0; i < node.children.length; i++) {
+          this.collect(node.children[i]);
+        }
+      }
+
+      render(scene, cam, env) {
+        const gl = this.gl;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        gl.viewport(0, 0, w, h);
+
+        const aspect = w / Math.max(1, h);
+        Mat4.perspective(this.projMat, cam.fov, aspect, 0.12, 420.0);
+        Mat4.lookAt(this.viewMat, cam.pos, cam.target, [0, 1, 0]);
+        Mat4.multiply(this.viewProj, this.projMat, this.viewMat);
+
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+
+        // 1. 绘制 JOJO 撞色漫画天空背景
+        const fwd = Vec3.norm(Vec3.sub(cam.target, cam.pos));
+        const right = Vec3.norm(Vec3.cross(fwd, [0, 1, 0]));
+        const up = Vec3.cross(right, fwd);
+        gl.disable(gl.DEPTH_TEST);
+        gl.depthMask(false);
+        gl.disable(gl.CULL_FACE);
+        gl.useProgram(this.skyProg);
+        gl.uniform3fv(this.uSky.uCamForward, fwd);
+        gl.uniform3fv(this.uSky.uCamRight, right);
+        gl.uniform3fv(this.uSky.uCamUp, up);
+        gl.uniform1f(this.uSky.uAspect, aspect);
+        gl.uniform1f(this.uSky.uTanHalfFov, Math.tan(cam.fov * 0.5));
+        gl.uniform3fv(this.uSky.uSunDir, env.sunDir);
+        gl.uniform1f(this.uSky.uTime, env.time);
+        gl.uniform1f(this.uSky.uBoost, env.boostVisual);
+        gl.bindVertexArray(this.emptyVAO);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.depthMask(true);
+        gl.enable(gl.DEPTH_TEST);
+
+        // 2. 更新场景图并收集可见网格
+        scene.updateWorldMatrix(null);
+        this.drawList.length = 0;
+        this.collect(scene);
+
+        // 3. Pass A：反转法线外壳漫画粗黑墨线描边（剔除正面，仅画外扩背面）
+        gl.useProgram(this.outProg);
+        gl.uniformMatrix4fv(this.uOut.uViewProj, false, this.viewProj);
+        gl.uniform3fv(this.uOut.uCamPos, cam.pos);
+        gl.uniform3fv(this.uOut.uFogColor, env.fogColor);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.FRONT);
+
+        for (let i = 0; i < this.drawList.length; i++) {
+          const m = this.drawList[i];
+          const mat = m.material;
+          if (mat.noOutline || mat.outlineWidth <= 0 || mat.alpha < 0.99) continue;
+          gl.uniformMatrix4fv(this.uOut.uModel, false, m.worldMatrix);
+          gl.uniform1f(this.uOut.uOutlineWidth, mat.outlineWidth);
+          gl.bindVertexArray(m.geometry.vao);
+          gl.drawElements(gl.TRIANGLES, m.geometry.count, m.geometry.indexType, 0);
+        }
+
+        // 4. Pass B：主赛璐珞着色 + 漫画排线阴影 + 边缘光
+        gl.useProgram(this.celProg);
+        gl.uniformMatrix4fv(this.uCel.uViewProj, false, this.viewProj);
+        gl.uniform3fv(this.uCel.uLightDir, env.lightDir);
+        gl.uniform3fv(this.uCel.uCamPos, cam.pos);
+        gl.uniform3fv(this.uCel.uFogColor, env.fogColor);
+        gl.cullFace(gl.BACK);
+
+        // 先画不透明物体，后画半透明物体（烟雾/光效）
+        for (let pass = 0; pass < 2; pass++) {
+          const wantTrans = pass === 1;
+          if (wantTrans) gl.depthMask(false);
+          for (let i = 0; i < this.drawList.length; i++) {
+            const m = this.drawList[i];
+            const mat = m.material;
+            const isTrans = mat.alpha < 0.99;
+            if (isTrans !== wantTrans) continue;
+
+            if (mat.doubleSided) gl.disable(gl.CULL_FACE);
+            else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
+
+            gl.uniformMatrix4fv(this.uCel.uModel, false, m.worldMatrix);
+            gl.uniform3fv(this.uCel.uBaseColor, mat.color);
+            gl.uniform1f(this.uCel.uUseVertexColor, mat.useVertexColor ? 1.0 : 0.0);
+            gl.uniform3fv(this.uCel.uRimColor, mat.rimColor);
+            gl.uniform1f(this.uCel.uRimStrength, mat.rimStrength);
+            gl.uniform1f(this.uCel.uHatchStrength, mat.hatchStrength);
+            gl.uniform1f(this.uCel.uSpecular, mat.specular);
+            gl.uniform1f(this.uCel.uUnlit, mat.unlit ? 1.0 : 0.0);
+            gl.uniform1f(this.uCel.uAlpha, mat.alpha);
+
+            gl.bindVertexArray(m.geometry.vao);
+            gl.drawElements(gl.TRIANGLES, m.geometry.count, m.geometry.indexType, 0);
+          }
+          if (wantTrans) gl.depthMask(true);
+        }
+        gl.bindVertexArray(null);
+      }
+    }
+
+    /* =========================================================================
+       5. 精细化自行车 + 鹈鹕角色系统（完整刚性车架 / 车轮轴转 / 2-Bone IK 双脚锁踏板）
+       ========================================================================= */
+    const WHEEL_RADIUS = 0.38;     // 车轮总外径（主半径 0.335 + 胎厚 0.045）
+    const CRANK_LEN = 0.165;       // 曲柄臂长度
+    const HEAD_TUBE_ANGLE = Math.atan2(0.07, 0.20); // 70.7° 真实公路车头管倾角
+
+    function buildPelicanBikeRig(gl) {
+      const root = new Node3D();       // 世界位置 + 航向 + 漂移甩尾角
+      const tiltPivot = new Node3D();  // 俯仰(坡度) + 压弯侧倾(Roll)
+      root.add(tiltPivot);
+
+      const frameGroup = new Node3D(); // 完整刚性车架父节点
+      tiltPivot.add(frameGroup);
+
+      // 复用基础几何体
+      const gUnitCyl = Geo.create(gl, Geo.cylinderRaw(1, 1, 1, 12, true));
+      const gSphere = Geo.create(gl, Geo.ellipsoidRaw(1, 1, 1, 14, 10));
+      const gBox = Geo.create(gl, Geo.boxRaw(1, 1, 1));
+
+      // JOJO 配色板
+      const COL_FRAME_MAIN = [0.04, 0.84, 0.96]; // 电光青车架
+      const COL_FRAME_ACC  = [0.98, 0.16, 0.56]; // 品红装饰
+      const COL_GOLD       = [1.00, 0.84, 0.14]; // 耀眼金
+      const COL_DARK_METAL = [0.16, 0.14, 0.24]; // 深紫钢
+      const COL_FEATHER    = [0.98, 0.97, 0.93]; // 洁白羽毛
+      const COL_WING_TIP   = [0.17, 0.13, 0.28]; // 漫画深蓝黑飞羽尖
+      const COL_BEAK       = [1.00, 0.72, 0.12]; // 亮黄橙长喙
+      const COL_POUCH      = [1.00, 0.48, 0.10]; // 活力橙大喉囊
+      const COL_SCARF      = [0.98, 0.14, 0.52]; // 帅气品红围巾
+
+      /* ---------- A. 精准刚性自行车车架（所有管件严丝合缝连接） ---------- */
+      const P_REAR_AXLE = [0, WHEEL_RADIUS,  0.60];
+      const P_BB        = [0, 0.33,  0.10];
+      const P_SEAT_TOP  = [0, 0.82,  0.25];
+      const P_SADDLE    = [0, 0.94,  0.29];
+      const P_HEAD_BOT  = [0, 0.74, -0.47];
+      const P_HEAD_TOP  = [0, 0.94, -0.40];
+      const P_HEAD_MID  = [0, 0.84, -0.435];
+
+      const addTube = (parent, a, b, r, color, outlineW = 0.013) => {
+        const m = new Mesh(gUnitCyl, {
+          color, rimColor: [1.0, 0.9, 0.2], outlineWidth: outlineW, specular: 0.65
+        });
+        m.useCustomMatrix = true;
+        Mat4.setSegmentMatrix(m.localMatrix, a, b, r, r);
+        parent.add(m);
+        return m;
+      };
+
+      // 主三角与头管
+      addTube(frameGroup, P_BB, P_SEAT_TOP, 0.025, COL_FRAME_MAIN);          // 立管
+      addTube(frameGroup, P_BB, P_HEAD_BOT, 0.028, COL_FRAME_MAIN);          // 下管
+      addTube(frameGroup, P_SEAT_TOP, [0, 0.91, -0.41], 0.023, COL_FRAME_MAIN); // 上管
+      addTube(frameGroup, [0, 0.72, -0.477], [0, 0.955, -0.395], 0.030, COL_FRAME_ACC); // 头管
+
+      // 后下叉 & 后上叉（左右对称精确连接五通、立管与后轴尾钩）
+      for (const s of [-1, 1]) {
+        addTube(frameGroup, [s * 0.048, 0.33, 0.10], [s * 0.072, WHEEL_RADIUS, 0.60], 0.017, COL_FRAME_MAIN);
+        addTube(frameGroup, [s * 0.026, 0.80, 0.244], [s * 0.072, WHEEL_RADIUS, 0.60], 0.014, COL_FRAME_ACC);
+        // 尾钩连接块
+        const drop = new Mesh(gBox, { color: COL_GOLD, outlineWidth: 0.011 });
+        drop.setPos(s * 0.072, WHEEL_RADIUS, 0.60).setScale(0.02, 0.055, 0.06);
+        frameGroup.add(drop);
+      }
+
+      // 五通套筒
+      const bbShell = new Mesh(gUnitCyl, { color: COL_GOLD, outlineWidth: 0.012 });
+      bbShell.setPos(0, 0.33, 0.10).setRot(0, 0, Math.PI * 0.5).setScale(0.042, 0.125, 0.042);
+      frameGroup.add(bbShell);
+
+      // 坐管与运动型 JOJO 坐垫
+      addTube(frameGroup, P_SEAT_TOP, [0, 0.925, 0.285], 0.018, COL_DARK_METAL);
+      const saddle = new Mesh(Geo.create(gl, Geo.ellipsoidRaw(0.115, 0.038, 0.165, 12, 8)), {
+        color: COL_FRAME_ACC, rimColor: COL_GOLD, outlineWidth: 0.015
+      });
+      saddle.setPos(P_SADDLE[0], P_SADDLE[1], P_SADDLE[2]).setRot(0.06, 0, 0);
+      frameGroup.add(saddle);
+
+      // 链条上下段（精准切线连接牙盘与后飞轮）
+      addTube(frameGroup, [0.064, 0.435, 0.10], [0.064, 0.432, 0.60], 0.0085, COL_DARK_METAL, 0.007);
+      addTube(frameGroup, [0.064, 0.225, 0.10], [0.064, 0.328, 0.60], 0.0085, COL_DARK_METAL, 0.007);
+
+      // 车尾炫酷小尾灯与挡泥板装饰
+      const tailLight = new Mesh(gBox, { color: [1.0, 0.18, 0.32], unlit: true, outlineWidth: 0.012 });
+      tailLight.setPos(0, 0.89, 0.44).setScale(0.055, 0.04, 0.04);
+      frameGroup.add(tailLight);
+
+      /* ---------- B. 构建精细车轮（轮胎 + 撞色轮圈 + 花鼓 + 12根辐条 + 旋转指示条） ---------- */
+      function buildWheelGeometry(rimCol, accentCol) {
+        const parts = [];
+        const m = Mat4.create();
+        // 粗黑漫画轮胎
+        parts.push({ ...Geo.torusXRaw(0.335, 0.045, 28, 12), color: [0.10, 0.08, 0.15] });
+        // 亮色金属轮圈
+        parts.push({ ...Geo.torusXRaw(0.292, 0.019, 28, 10), color: rimCol });
+        // 轮圈高对比旋转视觉标记（两处撞色弧块，让车轮转动极其清晰！）
+        for (let k = 0; k < 2; k++) {
+          const ang = k * Math.PI;
+          Mat4.composeYXZ(m, [0, Math.cos(ang) * 0.292, Math.sin(ang) * 0.292], [ang, 0, 0], [0.046, 0.036, 0.11]);
+          parts.push({ ...Geo.boxRaw(1, 1, 1), matrix: new Float32Array(m), color: accentCol });
+        }
+        // 中央花鼓
+        Mat4.composeYXZ(m, [0, 0, 0], [0, 0, Math.PI * 0.5], [0.038, 0.13, 0.038]);
+        parts.push({ ...Geo.cylinderRaw(1, 1, 1, 12, true), matrix: new Float32Array(m), color: COL_GOLD });
+        // 12根放射辐条
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          const side = (i % 2 === 0 ? 0.035 : -0.035);
+          const p0 = [side, 0, 0];
+          const p1 = [0, Math.cos(a) * 0.29, Math.sin(a) * 0.29];
+          Mat4.setSegmentMatrix(m, p0, p1, 0.0055, 0.0055);
+          parts.push({ ...Geo.cylinderRaw(1, 1, 1, 6, false), matrix: new Float32Array(m), color: [0.92, 0.94, 1.0] });
+        }
+        return Geo.create(gl, Geo.mergeRaw(parts));
+      }
+
+      const rearWheelGeo = buildWheelGeometry(COL_GOLD, COL_FRAME_ACC);
+      const frontWheelGeo = buildWheelGeometry(COL_FRAME_ACC, COL_GOLD);
+
+      // 后轮精准挂载于后轴
+      const rearWheel = new Mesh(rearWheelGeo, {
+        useVertexColor: true, outlineWidth: 0.015, rimColor: COL_FRAME_MAIN, specular: 0.5
+      });
+      rearWheel.setPos(P_REAR_AXLE[0], P_REAR_AXLE[1], P_REAR_AXLE[2]);
+      frameGroup.add(rearWheel);
+
+      // 后飞轮（随后轮同轴旋转）
+      const rearCog = new Mesh(gUnitCyl, { color: COL_GOLD, outlineWidth: 0.01 });
+      rearCog.setPos(0.064, 0, 0).setRot(0, 0, Math.PI * 0.5).setScale(0.055, 0.02, 0.055);
+      rearWheel.add(rearCog);
+
+      /* ---------- C. 可转向头管总成（前叉 + 把立 + 车把 + 握把 + 前轮严格绕头管轴转动） ---------- */
+      const steerPivot = new Node3D();
+      steerPivot.setPos(P_HEAD_MID[0], P_HEAD_MID[1], P_HEAD_MID[2]);
+      steerPivot.setRot(HEAD_TUBE_ANGLE, 0, 0); // 使局部 Y 轴完全重合真实头管轴线
+      frameGroup.add(steerPivot);
+
+      const steerGroup = new Node3D(); // 转向仅旋转 steerGroup.rotation[1]
+      steerPivot.add(steerGroup);
+
+      // 前轴在 steerGroup 局部坐标下的精确坐标（含真实前叉前倾角 Rake）
+      const FRONT_AXLE_LOC = [0, -0.5019, -0.0415];
+      // 前叉肩冠与左右前叉腿
+      const forkCrown = new Mesh(gBox, { color: COL_FRAME_ACC, outlineWidth: 0.012 });
+      forkCrown.setPos(0, -0.105, 0).setScale(0.11, 0.04, 0.055);
+      steerGroup.add(forkCrown);
+      for (const s of [-1, 1]) {
+        addTube(steerGroup, [s * 0.044, -0.11, 0], [s * 0.068, FRONT_AXLE_LOC[1], FRONT_AXLE_LOC[2]], 0.016, COL_FRAME_MAIN);
+      }
+
+      // 前轮挂载于前叉底部，绕自身局部 X 轴严格自转
+      const frontWheel = new Mesh(frontWheelGeo, {
+        useVertexColor: true, outlineWidth: 0.015, rimColor: COL_GOLD, specular: 0.5
+      });
+      frontWheel.setPos(FRONT_AXLE_LOC[0], FRONT_AXLE_LOC[1], FRONT_AXLE_LOC[2]);
+      steerGroup.add(frontWheel);
+
+      // 把立与宽大帅气车把
+      addTube(steerGroup, [0, 0.10, 0], [0, 0.195, 0], 0.020, COL_DARK_METAL);
+      addTube(steerGroup, [0, 0.19, 0], [0, 0.195, -0.075], 0.019, COL_GOLD);
+      addTube(steerGroup, [-0.24, 0.195, -0.075], [0.24, 0.195, -0.075], 0.017, COL_DARK_METAL);
+      // 向后掠的舒适握把段
+      const GRIP_L_LOC = [-0.33, 0.185, 0.02];
+      const GRIP_R_LOC = [ 0.33, 0.185, 0.02];
+      addTube(steerGroup, [-0.23, 0.195, -0.075], GRIP_L_LOC, 0.022, COL_FRAME_ACC);
+      addTube(steerGroup, [ 0.23, 0.195, -0.075], GRIP_R_LOC, 0.022, COL_FRAME_ACC);
+
+      // 车头金色 JOJO 星星前大灯徽章
+      const headLamp = new Mesh(gUnitCyl, { color: [1.0, 0.96, 0.55], unlit: true, outlineWidth: 0.014 });
+      headLamp.setPos(0, 0.145, -0.065).setRot(Math.PI * 0.5, 0, 0).setScale(0.048, 0.055, 0.048);
+      steerGroup.add(headLamp);
+
+      /* ---------- D. 中轴曲柄组 + 始终保持水平的左右踏板 ---------- */
+      const crankGroup = new Node3D();
+      crankGroup.setPos(P_BB[0], P_BB[1], P_BB[2]);
+      frameGroup.add(crankGroup);
+
+      // 大牙盘（带金色齿盘与五爪）
+      const chainring = new Mesh(gUnitCyl, { color: COL_GOLD, outlineWidth: 0.012, specular: 0.75 });
+      chainring.setPos(0.064, 0, 0).setRot(0, 0, Math.PI * 0.5).setScale(0.112, 0.016, 0.112);
+      crankGroup.add(chainring);
+
+      // 左右曲柄臂（相位差 180°）
+      addTube(crankGroup, [-0.082, 0, 0], [-0.082, 0, -CRANK_LEN], 0.016, COL_DARK_METAL, 0.01);
+      addTube(crankGroup, [ 0.082, 0, 0], [ 0.082, 0,  CRANK_LEN], 0.016, COL_DARK_METAL, 0.01);
+
+      const pedalGeo = Geo.create(gl, Geo.boxRaw(0.115, 0.028, 0.095));
+      const leftPedal = new Mesh(pedalGeo, { color: COL_FRAME_ACC, outlineWidth: 0.011 });
+      leftPedal.setPos(-0.152, 0, -CRANK_LEN);
+      crankGroup.add(leftPedal);
+      addTube(crankGroup, [-0.082, 0, -CRANK_LEN], [-0.152, 0, -CRANK_LEN], 0.010, COL_GOLD, 0.006);
+
+      const rightPedal = new Mesh(pedalGeo, { color: COL_FRAME_ACC, outlineWidth: 0.011 });
+      rightPedal.setPos(0.152, 0, CRANK_LEN);
+      crankGroup.add(rightPedal);
+      addTube(crankGroup, [0.082, 0, CRANK_LEN], [0.152, 0, CRANK_LEN], 0.010, COL_GOLD, 0.006);
+
+      /* ---------- E. 精细化 JOJO 风鹈鹕骑手建模 ---------- */
+      const pelicanGroup = new Node3D();
+      frameGroup.add(pelicanGroup);
+
+      // 饱满流线躯干（坐于坐垫之上，微微前倾呈现竞技压弯姿态）
+      const torsoGroup = new Node3D();
+      torsoGroup.setPos(0, 1.15, 0.17);
+      pelicanGroup.add(torsoGroup);
+
+      const torsoMesh = new Mesh(Geo.create(gl, Geo.ellipsoidRaw(0.215, 0.285, 0.255, 16, 12)), {
+        color: COL_FEATHER, rimColor: COL_GOLD, outlineWidth: 0.019, hatchStrength: 0.85
+      });
+      torsoMesh.setRot(-0.46, 0, 0);
+      torsoGroup.add(torsoMesh);
+
+      // 蓬松胸羽层次
+      const chestPuff = new Mesh(Geo.create(gl, Geo.ellipsoidRaw(0.175, 0.17, 0.175, 14, 10)), {
+        color: [1.0, 0.98, 0.90], rimColor: COL_FRAME_MAIN, outlineWidth: 0.016
+      });
+      chestPuff.setPos(0, 0.12, -0.12);
+      torsoGroup.add(chestPuff);
+
+      // JOJO 帅气金色骑行背带/护胸装饰
+      const vestBand = new Mesh(Geo.create(gl, Geo.ellipsoidRaw(0.222, 0.11, 0.245, 14, 8)), {
+        color: [0.34, 0.10, 0.56], rimColor: COL_GOLD, outlineWidth: 0.015
+      });
+      vestBand.setPos(0, -0.02, 0.01).setRot(-0.46, 0, 0);
+      torsoGroup.add(vestBand);
+
+      // 扇形尾羽（三片叠加）
+      for (let i = -1; i <= 1; i++) {
+        const tailF = new Mesh(Geo.create(gl, Geo.ellipsoidRaw(0.055, 0.022, 0.18, 10, 8)), {
+          color: i === 0 ? COL_FEATHER : COL_WING_TIP, outlineWidth: 0.013
+        });
+        tailF.setPos(i * 0.075, -0.14, 0.26).setRot(0.32, i * 0.26, 0);
+        torsoGroup.add(tailF);
+      }
+
+      // 修长 S 形脖颈（两段流畅曲线连接躯干与头部）
+      const neckGroup = new Node3D();
+      neckGroup.setPos(0, 0.24, -0.12);
+      torsoGroup.add(neckGroup);
+
+      const neckSeg1 = new Mesh(gUnitCyl, { color: COL_FEATHER, rimColor: COL_GOLD, outlineWidth: 0.016 });
+      neckSeg1.useCustomMatrix = true;
+      Mat4.setSegmentMatrix(neckSeg1.localMatrix, [0, -0.03, 0.02], [0, 0.16, 0.04], 0.088, 0.088);
+      neckGroup.add(neckSeg1);
+
+      const neckSeg2 = new Mesh(gUnitCyl, { color: COL_FEATHER, rimColor: COL_GOLD, outlineWidth: 0.016 });
+      neckSeg2.useCustomMatrix = true;
+      Mat4.setSegmentMatrix(neckSeg2.localMatrix, [0, 0.14, 0.04], [0, 0.31, -0.04], 0.076, 0.076);
+      neckGroup.add(neckSeg2);
+
+      // 脖颈围巾环
+      const scarfCollar = new Mesh(Geo.create(gl, Geo.ellipsoidRaw(0.125, 0.058, 0.125, 14, 8)), {
+        color: COL_SCARF, rimColor: COL_GOLD, outlineWidth: 0.016
+      });
+      scarfCollar.setPos(0, 0.03, 0.02);
+      neckGroup.add(scarfCollar);
+
+      // 动态飘带围巾（5段随速度与侧滑飞舞！）
+      const scarfSegs = [];
+      const scarfGeo = Geo.create(gl, Geo.boxRaw(0.095, 0.022, 0.145));
+      for (let i = 0; i < 5; i++) {
+        const sMesh = new Mesh(scarfGeo, {
+          color: i % 2 === 0 ? COL_SCARF : COL_GOLD,
+          outlineWidth: 0.012,
+          rimColor: COL_FRAME_MAIN
+        });
+        sMesh.setScale(1.0 - i * 0.08, 1, 1);
+        neckGroup.add(sMesh);
+        scarfSegs.push(sMesh);
+      }
+
+      // 头部总成（包含 JOJO 锐眼浓眉、脸颊排线、蓬松头顶羽冠、带钩长上喙、弹性大喉囊）
+      const headGroup = new Node3D();
+      headGroup.setPos(0, 0.34, -0.06);
+      neckGroup.add(headGroup);
+
+      const cranium = new Mesh(Geo.create(gl, Geo.ellipsoidRaw(0.115, 0.112, 0.135, 16, 12)), {
+        color: COL_FEATHER, rimColor: COL_GOLD, outlineWidth: 0.017
+      });
+      headGroup.add(cranium);
+
+      // JOJO 霸气大背头羽冠（三簇尖锐后掠羽毛）
+      const crestSpec = [
+        { pos: [0, 0.11, 0.03], rot: [-0.45, 0, 0], scl: [0.055, 0.048, 0.15], col: COL_FEATHER },
+        { pos: [0, 0.13, 0.08], rot: [-0.25, 0, 0], scl: [0.042, 0.038, 0.13], col: COL_GOLD },
+        { pos: [-0.048, 0.095, 0.05], rot: [-0.35, -0.22, 0.2], scl: [0.036, 0.034, 0.12], col: COL_FEATHER },
+        { pos: [ 0.048, 0.095, 0.05], rot: [-0.35,  0.22,-0.2], scl: [0.036, 0.034, 0.12], col: COL_FEATHER }
+      ];
+      for (const c of crestSpec) {
+        const fm = new Mesh(gSphere, { color: c.col, outlineWidth: 0.013 });
+        fm.setPos(c.pos[0], c.pos[1], c.pos[2]).setRot(c.rot[0], c.rot[1], c.rot[2]).setScale(c.scl[0], c.scl[1], c.scl[2]);
+        headGroup.add(fm);
+      }
+
+      // 左右 JOJO 锐利眼神 + 浓黑斜眉 + 荒木风脸颊排线
+      for (const s of [-1, 1]) {
+        // 眼眶白
+        const eyeW = new Mesh(gSphere, { color: [1, 1, 1], unlit: true, outlineWidth: 0.008 });
+        eyeW.setPos(s * 0.086, 0.032, -0.068).setScale(0.032, 0.036, 0.042);
+        headGroup.add(eyeW);
+        // 电光青虹膜
+        const iris = new Mesh(gSphere, { color: COL_FRAME_MAIN, unlit: true, noOutline: true });
+        iris.setPos(s * 0.104, 0.032, -0.084).setScale(0.018, 0.023, 0.022);
+        headGroup.add(iris);
+        // 锐利瞳孔
+        const pupil = new Mesh(gSphere, { color: [0.05, 0.02, 0.08], unlit: true, noOutline: true });
+        pupil.setPos(s * 0.111, 0.032, -0.094).setScale(0.010, 0.014, 0.012);
+        headGroup.add(pupil);
+        // JOJO 标志性浓黑倒八字霸气粗眉
+        const brow = new Mesh(gBox, { color: [0.06, 0.03, 0.10], unlit: true, noOutline: true });
+        brow.setPos(s * 0.088, 0.072, -0.072).setRot(0.35, s * 0.25, -s * 0.38).setScale(0.035, 0.022, 0.092);
+        headGroup.add(brow);
+        // 荒木风脸颊硬朗阴影墨线
+        const cheekLine = new Mesh(gBox, { color: [0.08, 0.03, 0.14], unlit: true, noOutline: true });
+        cheekLine.setPos(s * 0.108, -0.018, -0.035).setRot(0.3, s * 0.1, 0).setScale(0.012, 0.011, 0.072);
+        headGroup.add(cheekLine);
+      }
+
+      // 标志性带钩长上喙
+      const upperBeak = new Mesh(Geo.create(gl, Geo.pelicanUpperBeakRaw()), {
+        color: COL_BEAK, rimColor: [1.0, 0.96, 0.65], outlineWidth: 0.016, specular: 0.72
+      });
+      upperBeak.setPos(0, 0.01, -0.095);
+      headGroup.add(upperBeak);
+
+      // 标志性大弹性喉囊（加速时动态鼓动）
+      const pouch = new Mesh(Geo.create(gl, Geo.pelicanPouchRaw()), {
+        color: COL_POUCH, rimColor: COL_GOLD, outlineWidth: 0.016, specular: 0.55
+      });
+      pouch.setPos(0, -0.005, -0.095);
+      headGroup.add(pouch);
+
+      /* ---------- F. 鹈鹕双腿（精确 2-Bone IK：大腿 + 膝盖 + 小腿 + 橙色蹼足锁死踏板） ---------- */
+      const footGeo = Geo.create(gl, Geo.webbedFootRaw());
+      const makeLegParts = () => {
+        const thigh = new Mesh(gUnitCyl, { color: COL_FEATHER, rimColor: COL_GOLD, outlineWidth: 0.015 });
+        thigh.useCustomMatrix = true;
+        const knee = new Mesh(gSphere, { color: COL_POUCH, outlineWidth: 0.012 });
+        knee.setScale(0.036);
+        const shin = new Mesh(gUnitCyl, { color: [1.0, 0.58, 0.10], rimColor: COL_GOLD, outlineWidth: 0.013 });
+        shin.useCustomMatrix = true;
+        const foot = new Mesh(footGeo, { useVertexColor: true, outlineWidth: 0.012, rimColor: COL_GOLD });
+        pelicanGroup.add(thigh);
+        pelicanGroup.add(knee);
+        pelicanGroup.add(shin);
+        pelicanGroup.add(foot);
+        return { thigh, knee, shin, foot };
+      };
+      const legL = makeLegParts();
+      const legR = makeLegParts();
+
+      /* ---------- G. 鹈鹕双翅（精确 2-Bone IK：肩羽 + 上翼 + 飞羽前臂紧握左右车把） ---------- */
+      const makeWingParts = () => {
+        const upper = new Mesh(gUnitCyl, { color: COL_FEATHER, rimColor: COL_FRAME_MAIN, outlineWidth: 0.016 });
+        upper.useCustomMatrix = true;
+        const elbow = new Mesh(gSphere, { color: COL_FEATHER, outlineWidth: 0.014 });
+        elbow.setScale(0.062);
+        const fore = new Mesh(gUnitCyl, { color: COL_WING_TIP, rimColor: COL_GOLD, outlineWidth: 0.015 });
+        fore.useCustomMatrix = true;
+        const hand = new Mesh(gSphere, { color: COL_WING_TIP, outlineWidth: 0.013 });
+        hand.setScale(0.048, 0.038, 0.056);
+        pelicanGroup.add(upper);
+        pelicanGroup.add(elbow);
+        pelicanGroup.add(fore);
+        pelicanGroup.add(hand);
+        return { upper, elbow, fore, hand };
+      };
+      const wingL = makeWingParts();
+      const wingR = makeWingParts();
+
+      // 实时刷新机械联动与 IK 动画的函数
+      const tmpSteerMat = Mat4.create();
+      const tmpPivotMat = Mat4.create();
+      const tmpLocalMat = Mat4.create();
+
+      function updateRig(state, time) {
+        // 1. 车身俯仰（随坡度）+ 压弯侧倾（转向 + 漂移）
+        tiltPivot.setRot(state.pitch, 0, state.leanAngle);
+
+        // 2. 前叉/车把/前轮同步绕头管轴转动
+        steerGroup.setRot(0, state.steerAngle, 0);
+
+        // 3. 前后轮严格绕各自局部 X 轴转动（角速度与线速度 ω = v/R 精确同步）
+        rearWheel.setRot(state.wheelAngle, 0, 0);
+        frontWheel.setRot(state.wheelAngle, 0, 0);
+
+        // 4. 曲柄组旋转，同时反旋左右踏板使其始终保持水平
+        crankGroup.setRot(state.crankAngle, 0, 0);
+        leftPedal.setRot(-state.crankAngle, 0, 0);
+        rightPedal.setRot(-state.crankAngle, 0, 0);
+
+        // 5. 鹈鹕重心与上半身动态姿态（加速压低、漂移帅气侧身、踩踏轻微律动）
+        const pedalBob = Math.sin(state.crankAngle * 2.0) * 0.014 * clamp(Math.abs(state.speed) / 8, 0, 1);
+        const crouch = state.boostVisual * 0.075 + state.driftIntensity * 0.065;
+        torsoGroup.setPos(
+          -state.driftDir * state.driftIntensity * 0.055,
+          1.15 - crouch + pedalBob,
+          0.17 - crouch * 0.55
+        );
+        torsoGroup.setRot(-crouch * 1.4, -state.steerAngle * 0.22 - state.driftSlip * 0.25, -state.driftDir * state.driftIntensity * 0.14);
+
+        // 头部注视弯道前方，漂移时霸气微扬
+        headGroup.setRot(
+          crouch * 1.15 - state.driftIntensity * 0.12,
+          state.steerAngle * 0.55 + state.driftSlip * 0.45,
+          -state.leanAngle * 0.35
+        );
+
+        // 弹性喉囊随加速与风压轻微鼓动
+        const pouchPuff = 1.0 + state.boostVisual * 0.16 + Math.sin(time * 16.0) * (0.03 + state.boostVisual * 0.07);
+        pouch.setScale(1.0 + state.boostVisual * 0.08, pouchPuff, 1.0);
+
+        // 6. 精确计算左右踏板在 frameGroup 空间下的世界顶面坐标，并用 2-Bone IK 锁定双脚
+        const sinC = Math.sin(state.crankAngle);
+        const cosC = Math.cos(state.crankAngle);
+
+        // 左曲柄局部 ( -0.152, 0, -CRANK_LEN ) 经 X 轴旋转 crankAngle 后：
+        const footTargetL = [-0.152, P_BB[1] + CRANK_LEN * sinC + 0.022, P_BB[2] - CRANK_LEN * cosC];
+        // 右曲柄局部 ( +0.152, 0, +CRANK_LEN ) 经 X 轴旋转 crankAngle 后：
+        const footTargetR = [ 0.152, P_BB[1] - CRANK_LEN * sinC + 0.022, P_BB[2] + CRANK_LEN * cosC];
+
+        const hipY = 0.99 - crouch * 0.28 + pedalBob * 0.5;
+        const hipL = [-0.118, hipY, 0.265];
+        const hipR = [ 0.118, hipY, 0.265];
+
+        const kneeL = solveTwoBoneIK(hipL, footTargetL, 0.45, 0.46, [-0.18, 0.12, -1.0]);
+        const kneeR = solveTwoBoneIK(hipR, footTargetR, 0.45, 0.46, [ 0.18, 0.12, -1.0]);
+
+        Mat4.setSegmentMatrix(legL.thigh.localMatrix, hipL, kneeL, 0.056, 0.056);
+        legL.knee.setPos(kneeL[0], kneeL[1], kneeL[2]);
+        Mat4.setSegmentMatrix(legL.shin.localMatrix, kneeL, footTargetL, 0.026, 0.026);
+        legL.foot.setPos(footTargetL[0], footTargetL[1], footTargetL[2]).setRot(0.08 * cosC, 0, 0);
+
+        Mat4.setSegmentMatrix(legR.thigh.localMatrix, hipR, kneeR, 0.056, 0.056);
+        legR.knee.setPos(kneeR[0], kneeR[1], kneeR[2]);
+        Mat4.setSegmentMatrix(legR.shin.localMatrix, kneeR, footTargetR, 0.026, 0.026);
+        legR.foot.setPos(footTargetR[0], footTargetR[1], footTargetR[2]).setRot(-0.08 * cosC, 0, 0);
+
+        // 7. 精确计算左右车把在 frameGroup 空间的实时坐标，并用 2-Bone IK 让双翅紧握车把
+        Mat4.composeYXZ(tmpPivotMat, steerPivot.position, steerPivot.rotation, steerPivot.scale);
+        Mat4.composeYXZ(tmpLocalMat, steerGroup.position, steerGroup.rotation, steerGroup.scale);
+        Mat4.multiply(tmpSteerMat, tmpPivotMat, tmpLocalMat);
+
+        const gripL = Mat4.transformPoint(tmpSteerMat, GRIP_L_LOC);
+        const gripR = Mat4.transformPoint(tmpSteerMat, GRIP_R_LOC);
+
+        const shY = 1.32 - crouch * 0.85 + pedalBob;
+        const shZ = 0.06 - crouch * 0.55;
+        const shL = [-0.21, shY, shZ];
+        const shR = [ 0.21, shY, shZ];
+
+        const elbowL = solveTwoBoneIK(shL, gripL, 0.34, 0.35, [-0.85, -0.35, 0.45]);
+        const elbowR = solveTwoBoneIK(shR, gripR, 0.34, 0.35, [ 0.85, -0.35, 0.45]);
+
+        Mat4.setSegmentMatrix(wingL.upper.localMatrix, shL, elbowL, 0.064, 0.044);
+        wingL.elbow.setPos(elbowL[0], elbowL[1], elbowL[2]);
+        Mat4.setSegmentMatrix(wingL.fore.localMatrix, elbowL, gripL, 0.048, 0.032);
+        wingL.hand.setPos(gripL[0], gripL[1], gripL[2]);
+
+        Mat4.setSegmentMatrix(wingR.upper.localMatrix, shR, elbowR, 0.064, 0.044);
+        wingR.elbow.setPos(elbowR[0], elbowR[1], elbowR[2]);
+        Mat4.setSegmentMatrix(wingR.fore.localMatrix, elbowR, gripR, 0.048, 0.032);
+        wingR.hand.setPos(gripR[0], gripR[1], gripR[2]);
+
+        // 8. 动态迎风飘荡的 JOJO 围巾
+        const wind = clamp(Math.abs(state.speed) / 14.0, 0.12, 2.2) + state.boostVisual * 0.9;
+        for (let i = 0; i < scarfSegs.length; i++) {
+          const t = i + 1;
+          const wave = Math.sin(time * (10.0 + wind * 5.0) - i * 0.95) * (0.025 + 0.022 * t) * Math.min(wind, 1.5);
+          const latWhip = -state.driftSlip * 0.32 * t + Math.cos(time * 8.0 - i * 0.7) * 0.025 * t;
+          const lift = (0.04 - 0.045 * t) + clamp(wind * 0.038 * t, 0, 0.16);
+          scarfSegs[i].setPos(latWhip, lift + wave, 0.08 + t * 0.125);
+          scarfSegs[i].setRot(wave * 2.2 - 0.15, latWhip * 0.7, wave * 1.4);
+        }
+      }
+
+      return { root, frameGroup, rearWheel, frontWheel, updateRig };
+    }
+
+    /* =========================================================================
+       6. 无限自动生成弯道 3D 公路系统（S 弯 / 大弧弯 / 连续发卡弯 / 起伏坡道 / 路旁涂鸦景物）
+       ========================================================================= */
+    const ROAD_SEG_LEN = 3.2;
+    const CHUNK_SEGS = 12;
+    const NUM_CHUNKS = 16;          // 总可视路面 16 * 12 * 3.2 = 614 米！
+    const ROAD_HALF_WIDTH = 5.4;
+
+    class InfiniteRoad {
+      constructor(gl, scene) {
+        this.gl = gl;
+        this.scene = scene;
+        this.roadGroup = new Node3D();
+        scene.add(this.roadGroup);
+
+        // 路旁装饰共享静态网格
+        this.treeGeoA = this.makeDoodleTreeGeo([0.96, 0.18, 0.56], [1.0, 0.76, 0.14]); // 品红金树
+        this.treeGeoB = this.makeDoodleTreeGeo([0.05, 0.85, 0.78], [0.58, 0.20, 0.98]); // 青紫树
+        this.pillarGeo = this.makeJojoPillarGeo();
+        this.signGeo = this.makeChevronSignGeo();
+        this.cloudGeo = this.makeComicCloudGeo();
+
+        // 路径节点队列与区块环
+        this.nodes = [];
+        this.chunks = [];
+        this.genX = 0;
+        this.genY = 0;
+        this.genZ = 38;       // 从玩家后方开始铺设
+        this.genYaw = 0;      // 0 朝向 -Z
+        this.genCurv = 0;
+        this.genDist = 0;
+        this.genIdx = 0;
+
+        // 弯道与坡度自动编排状态机
+        this.segModeLeft = 18;
+        this.targetCurv = 0;
+        this.sBendDir = 1;
+        this.hillPhase = 0;
+        this.hillAmp = 0.04;
+
+        // 推入起点
+        this.nodes.push({
+          idx: 0, x: this.genX, y: this.genY, z: this.genZ,
+          yaw: 0, pitch: 0, curv: 0, dist: 0
+        });
+
+        for (let c = 0; c < NUM_CHUNKS; c++) {
+          this.appendChunk();
+        }
+      }
+
+      /* 构造 JOJO 涂鸦风格化树木 */
+      makeDoodleTreeGeo(leafCol1, leafCol2) {
+        const parts = [];
+        const m = Mat4.create();
+        Mat4.composeYXZ(m, [0, 1.4, 0], [0, 0, 0.06], [1, 1, 1]);
+        parts.push({ ...Geo.cylinderRaw(0.18, 0.34, 2.8, 7, true), matrix: new Float32Array(m), color: [0.30, 0.14, 0.38] });
+        Mat4.composeYXZ(m, [0, 3.2, 0], [0, 0.4, 0], [1, 1, 1]);
+        parts.push({ ...Geo.ellipsoidRaw(1.45, 1.35, 1.45, 7, 5), matrix: new Float32Array(m), color: leafCol1 });
+        Mat4.composeYXZ(m, [0.75, 4.1, 0.3], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.ellipsoidRaw(0.95, 0.95, 0.95, 7, 5), matrix: new Float32Array(m), color: leafCol2 });
+        Mat4.composeYXZ(m, [-0.65, 3.8, -0.35], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.ellipsoidRaw(0.88, 0.85, 0.88, 7, 5), matrix: new Float32Array(m), color: leafCol1 });
+        return Geo.create(this.gl, Geo.mergeRaw(parts));
+      }
+
+      /* 构造 JOJO 漫画条纹石柱/路灯 */
+      makeJojoPillarGeo() {
+        const parts = [];
+        const m = Mat4.create();
+        Mat4.composeYXZ(m, [0, 0.35, 0], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.boxRaw(0.95, 0.7, 0.95), matrix: new Float32Array(m), color: [0.95, 0.84, 0.32] });
+        Mat4.composeYXZ(m, [0, 2.5, 0], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.cylinderRaw(0.28, 0.34, 3.8, 8, true), matrix: new Float32Array(m), color: [0.92, 0.90, 0.98] });
+        Mat4.composeYXZ(m, [0, 4.65, 0], [0, 0.4, 0], [1, 1, 1]);
+        parts.push({ ...Geo.boxRaw(0.9, 0.55, 0.9), matrix: new Float32Array(m), color: [0.98, 0.16, 0.56] });
+        Mat4.composeYXZ(m, [0, 5.2, 0], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.ellipsoidRaw(0.32, 0.32, 0.32, 8, 6), matrix: new Float32Array(m), color: [0.05, 0.95, 1.0] });
+        return Geo.create(this.gl, Geo.mergeRaw(parts));
+      }
+
+      /* 急弯箭头漫画警示牌 */
+      makeChevronSignGeo() {
+        const parts = [];
+        const m = Mat4.create();
+        Mat4.composeYXZ(m, [0, 1.1, 0], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.cylinderRaw(0.08, 0.08, 2.2, 6, true), matrix: new Float32Array(m), color: [0.16, 0.14, 0.24] });
+        Mat4.composeYXZ(m, [0, 2.15, 0], [0, 0, 0], [1, 1, 1]);
+        parts.push({ ...Geo.boxRaw(1.45, 0.95, 0.14), matrix: new Float32Array(m), color: [1.0, 0.86, 0.10] });
+        // 黑色漫画箭头块
+        Mat4.composeYXZ(m, [0, 2.15, 0.09], [0, 0, 0.78], [1, 1, 1]);
+        parts.push({ ...Geo.boxRaw(0.45, 0.45, 0.06), matrix: new Float32Array(m), color: [0.98, 0.12, 0.48] });
+        return Geo.create(this.gl, Geo.mergeRaw(parts));
+      }
+
+      /* 天际风格化漫画浮云 */
+      makeComicCloudGeo() {
+        const parts = [];
+        const m = Mat4.create();
+        const puffs = [
+          [0, 0, 0, 3.8, 1.6, 2.2],
+          [-2.8, -0.3, 0.4, 2.4, 1.2, 1.8],
+          [2.9, -0.2, -0.3, 2.6, 1.3, 1.9],
+          [0.6, 1.1, 0.1, 2.3, 1.2, 1.7]
+        ];
+        for (const p of puffs) {
+          Mat4.composeYXZ(m, [p[0], p[1], p[2]], [0, 0, 0], [1, 1, 1]);
+          parts.push({ ...Geo.ellipsoidRaw(p[3], p[4], p[5], 8, 6), matrix: new Float32Array(m), color: [1.0, 0.92, 0.82] });
+        }
+        return Geo.create(this.gl, Geo.mergeRaw(parts));
+      }
+
+      /* 自动推进下一个弯道/直道段模式 */
+      stepRoadPattern() {
+        this.segModeLeft--;
+        if (this.segModeLeft <= 0) {
+          const r = Math.random();
+          if (r < 0.22) {
+            // 畅爽直道
+            this.targetCurv = 0;
+            this.segModeLeft = 12 + Math.floor(Math.random() * 14);
+          } else if (r < 0.54) {
+            // 大弧弯
+            const dir = Math.random() < 0.5 ? 1 : -1;
+            this.targetCurv = dir * (0.018 + Math.random() * 0.014);
+            this.segModeLeft = 16 + Math.floor(Math.random() * 16);
+          } else if (r < 0.82) {
+            // 连续 S 弯
+            this.sBendDir = -this.sBendDir;
+            this.targetCurv = this.sBendDir * (0.024 + Math.random() * 0.015);
+            this.segModeLeft = 14 + Math.floor(Math.random() * 10);
+          } else {
+            // 刺激漂移发卡弯
+            const dir = Math.random() < 0.5 ? 1 : -1;
+            this.targetCurv = dir * (0.036 + Math.random() * 0.012);
+            this.segModeLeft = 12 + Math.floor(Math.random() * 9);
+          }
+          this.hillAmp = 0.02 + Math.random() * 0.055;
+        }
+        this.genCurv = lerp(this.genCurv, this.targetCurv, 0.14);
+      }
+
+      /* 生成一个新区块（路面 + 撞色路肩 + 外延地面 + 路旁涂鸦景物） */
+      appendChunk() {
+        const startNodeIdx = this.nodes.length - 1;
+        const segNodes = [this.nodes[startNodeIdx]];
+
+        for (let s = 0; s < CHUNK_SEGS; s++) {
+          this.stepRoadPattern();
+          this.genYaw += this.genCurv * ROAD_SEG_LEN;
+          this.hillPhase += 0.095;
+          const slope = Math.sin(this.hillPhase) * this.hillAmp;
+
+          this.genX += -Math.sin(this.genYaw) * ROAD_SEG_LEN;
+          this.genZ += -Math.cos(this.genYaw) * ROAD_SEG_LEN;
+          this.genY += slope * ROAD_SEG_LEN;
+          this.genDist += ROAD_SEG_LEN;
+          this.genIdx++;
+
+          const node = {
+            idx: this.genIdx,
+            x: this.genX,
+            y: this.genY,
+            z: this.genZ,
+            yaw: this.genYaw,
+            pitch: Math.atan(slope),
+            curv: this.genCurv,
+            dist: this.genDist
+          };
+          this.nodes.push(node);
+          segNodes.push(node);
+        }
+
+        const chunkGroup = new Node3D();
+        this.roadGroup.add(chunkGroup);
+
+        // 构造该区块的路面、路肩、中心虚线与两侧荒漠/漫画大地网格
+        const pos = [], norm = [], col = [], idx = [];
+        const addQuad = (p0, p1, p2, p3, c) => {
+          const b = pos.length / 3;
+          pos.push(
+            p0[0], p0[1], p0[2],
+            p1[0], p1[1], p1[2],
+            p2[0], p2[1], p2[2],
+            p3[0], p3[1], p3[2]
+          );
+          for (let k = 0; k < 4; k++) {
+            norm.push(0, 1, 0);
+            col.push(c[0], c[1], c[2]);
+          }
+          idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+        };
+
+        const W = ROAD_HALF_WIDTH;
+        const CURB = 1.05;
+        const TERRAIN = 34.0;
+
+        for (let s = 0; s < segNodes.length - 1; s++) {
+          const a = segNodes[s];
+          const b = segNodes[s + 1];
+          const rAx = Math.cos(a.yaw), rAz = -Math.sin(a.yaw);
+          const rBx = Math.cos(b.yaw), rBz = -Math.sin(b.yaw);
+
+          const ptA = (lat, dy = 0) => [a.x + rAx * lat, a.y + dy, a.z + rAz * lat];
+          const ptB = (lat, dy = 0) => [b.x + rBx * lat, b.y + dy, b.z + rBz * lat];
+
+          const alt = (a.idx % 2 === 0);
+          // 深漫画紫灰柏油路面（微弱交替明暗增强速度感）
+          const asphaltCol = alt ? [0.18, 0.13, 0.27] : [0.21, 0.15, 0.31];
+          addQuad(ptA(-W), ptA(W), ptB(W), ptB(-W), asphaltCol);
+
+          // 中心亮黄漫画虚线
+          if (a.idx % 2 === 0) {
+            addQuad(ptA(-0.22, 0.02), ptA(0.22, 0.02), ptB(0.22, 0.02), ptB(-0.22, 0.02), [1.0, 0.88, 0.14]);
+          }
+          // 两侧电光青/白车道边线
+          const edgeCol = [0.12, 0.95, 1.0];
+          addQuad(ptA(-W + 0.18, 0.02), ptA(-W + 0.42, 0.02), ptB(-W + 0.42, 0.02), ptB(-W + 0.18, 0.02), edgeCol);
+          addQuad(ptA( W - 0.42, 0.02), ptA( W - 0.18, 0.02), ptB( W - 0.18, 0.02), ptB( W - 0.42, 0.02), edgeCol);
+
+          // JOJO 撞色路缘石（品红 & 金黄交替）
+          const curbCol = alt ? [0.98, 0.16, 0.54] : [1.0, 0.86, 0.18];
+          addQuad(ptA(-W - CURB, 0.06), ptA(-W, 0.04), ptB(-W, 0.04), ptB(-W - CURB, 0.06), curbCol);
+          addQuad(ptA(W, 0.04), ptA(W + CURB, 0.06), ptB(W + CURB, 0.06), ptB(W, 0.04), curbCol);
+
+          // 两侧风格化紫金大地斜坡
+          const groundCol = alt ? [0.46, 0.20, 0.56] : [0.54, 0.24, 0.58];
+          addQuad(ptA(-W - TERRAIN, -1.8), ptA(-W - CURB, 0.0), ptB(-W - CURB, 0.0), ptB(-W - TERRAIN, -1.8), groundCol);
+          addQuad(ptA(W + CURB, 0.0), ptA(W + TERRAIN, -1.8), ptB(W + TERRAIN, -1.8), ptB(W + CURB, 0.0), groundCol);
+        }
+
+        const roadGeo = Geo.create(this.gl, { pos, norm, col, idx });
+        const roadMesh = new Mesh(roadGeo, {
+          useVertexColor: true,
+          noOutline: true,
+          hatchStrength: 0.22,
+          rimStrength: 0.0,
+          specular: 0.08
+        });
+        chunkGroup.add(roadMesh);
+
+        // 沿该路段自动摆放涂鸦树木、石柱、急弯警示牌与高空漫画云
+        for (let s = 0; s < segNodes.length - 1; s += 2) {
+          const n = segNodes[s];
+          const rx = Math.cos(n.yaw), rz = -Math.sin(n.yaw);
+
+          // 急弯外侧摆放漫画箭头警示牌
+          if (Math.abs(n.curv) > 0.025 && s % 4 === 0) {
+            const outSide = n.curv > 0 ? 1 : -1; // 左弯(curv>0)外侧在右(+1)
+            const distLat = W + CURB + 0.9;
+            const sign = new Mesh(this.signGeo, { useVertexColor: true, outlineWidth: 0.022, rimColor: [1, 0.9, 0.2] });
+            sign.setPos(n.x + rx * outSide * distLat, n.y, n.z + rz * outSide * distLat);
+            sign.setRot(0, n.yaw + (outSide > 0 ? -0.3 : 0.3), 0);
+            chunkGroup.add(sign);
+          }
+
+          // 两侧交替摆放涂鸦树与 JOJO 路灯柱
+          for (const side of [-1, 1]) {
+            if ((n.idx + (side > 0 ? 1 : 0)) % 4 === 0) {
+              const lat = side * (W + 3.2 + ((n.idx * 7) % 5) * 1.4);
+              const isPillar = ((n.idx + side) % 8 === 0);
+              const geo = isPillar ? this.pillarGeo : ((n.idx % 3 === 0) ? this.treeGeoA : this.treeGeoB);
+              const prop = new Mesh(geo, {
+                useVertexColor: true,
+                outlineWidth: 0.028,
+                rimColor: isPillar ? [0, 0.95, 1] : [1, 0.85, 0.2]
+              });
+              const sc = isPillar ? 1.0 : (0.85 + ((n.idx * 13) % 5) * 0.14);
+              prop.setPos(n.x + rx * lat, n.y - 0.15, n.z + rz * lat);
+              prop.setRot(0, n.yaw + (n.idx * 1.3), 0).setScale(sc);
+              chunkGroup.add(prop);
+            }
+          }
+        }
+
+        // 每个区块配一朵远景漫画浮云
+        const mid = segNodes[Math.floor(segNodes.length / 2)];
+        const cSide = (mid.idx % 2 === 0 ? 1 : -1) * (24 + (mid.idx * 5) % 26);
+        const cloud = new Mesh(this.cloudGeo, {
+          useVertexColor: true, outlineWidth: 0.055, rimColor: [1.0, 0.55, 0.78], hatchStrength: 0.25
+        });
+        cloud.setPos(
+          mid.x + Math.cos(mid.yaw) * cSide,
+          mid.y + 18 + (mid.idx % 5) * 3.5,
+          mid.z - Math.sin(mid.yaw) * cSide
+        ).setRot(0, mid.yaw, 0);
+        chunkGroup.add(cloud);
+
+        this.chunks.push({
+          group: chunkGroup,
+          roadGeo,
+          endNodeIdx: this.nodes[this.nodes.length - 1].idx
+        });
+      }
+
+      /* 回收身后已远离的区块并在前方无缝续接新路段 */
+      updateStream(playerNodeIdx) {
+        while (this.chunks.length > 0 && playerNodeIdx - this.chunks[0].endNodeIdx > CHUNK_SEGS * 2) {
+          const old = this.chunks.shift();
+          this.roadGroup.remove(old.group);
+          old.roadGeo.dispose();
+          this.appendChunk();
+        }
+        // 清理过旧节点防止内存增长
+        const minKeep = this.chunks[0].endNodeIdx - CHUNK_SEGS - 4;
+        while (this.nodes.length > 20 && this.nodes[0].idx < minKeep) {
+          this.nodes.shift();
+        }
+      }
+
+      /* 查找距离玩家最近的路面投影信息（高度、法向、弯道切线与横向偏离值） */
+      sampleAt(px, pz, hintIdx) {
+        if (this.nodes.length < 2) {
+          return { idx: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, curv: 0, lat: 0, dist: 0 };
+        }
+        // 在提示索引附近快速扫描
+        let startArr = 0;
+        if (hintIdx !== undefined) {
+          const offset = hintIdx - this.nodes[0].idx;
+          startArr = clamp(offset - 12, 0, this.nodes.length - 2);
+        }
+        const endArr = clamp(startArr + 34, 1, this.nodes.length - 1);
+
+        let bestI = startArr;
+        let bestD2 = Infinity;
+        for (let i = startArr; i <= endArr; i++) {
+          const n = this.nodes[i];
+          const dx = px - n.x, dz = pz - n.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+        }
+
+        // 在相邻两节点间精确线性投影
+        const i0 = clamp(bestI, 0, this.nodes.length - 2);
+        const a = this.nodes[i0];
+        const b = this.nodes[i0 + 1];
+        const vx = b.x - a.x, vz = b.z - a.z;
+        const vLen2 = vx * vx + vz * vz || 1;
+        const t = clamp(((px - a.x) * vx + (pz - a.z) * vz) / vLen2, 0, 1);
+
+        const rx = lerp(a.x, b.x, t);
+        const ry = lerp(a.y, b.y, t);
+        const rz = lerp(a.z, b.z, t);
+        const yaw = lerp(a.yaw, b.yaw, t);
+        const pitch = lerp(a.pitch, b.pitch, t);
+        const curv = lerp(a.curv, b.curv, t);
+        const dist = lerp(a.dist, b.dist, t);
+
+        const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+        const lat = (px - rx) * rightX + (pz - rz) * rightZ;
+
+        return { idx: a.idx, x: rx, y: ry, z: rz, yaw, pitch, curv, lat, dist };
+      }
+    }
+
+    /* =========================================================================
+       7. 3D 漫画特效粒子池（漂移火花、赛璐珞烟雾团、深黑涂鸦胎痕）
+       ========================================================================= */
+    class FXPool3D {
+      constructor(gl, scene) {
+        this.group = new Node3D();
+        scene.add(this.group);
+
+        const smokeGeo = Geo.create(gl, Geo.ellipsoidRaw(1, 1, 1, 8, 6));
+        const sparkGeo = Geo.create(gl, Geo.boxRaw(0.055, 0.055, 0.36));
+        const skidGeo  = Geo.create(gl, Geo.boxRaw(0.24, 0.016, 0.92));
+
+        // 赛璐珞漂移烟雾池
+        this.smokes = [];
+        for (let i = 0; i < 42; i++) {
+          const m = new Mesh(smokeGeo, {
+            color: i % 3 === 0 ? [0.92, 0.84, 1.0] : [1.0, 1.0, 1.0],
+            rimColor: [0.98, 0.16, 0.56],
+            outlineWidth: 0.022,
+            hatchStrength: 0.35
+          });
+          m.visible = false;
+          this.group.add(m);
+          this.smokes.push({ mesh: m, life: 0, maxLife: 1, vel: [0, 0, 0] });
+        }
+        this.smokeCursor = 0;
+
+        // 漫画尖锐火花池
+        this.sparks = [];
+        for (let i = 0; i < 48; i++) {
+          const cols = [[1.0, 0.92, 0.14], [0.0, 0.96, 1.0], [1.0, 0.20, 0.58]];
+          const m = new Mesh(sparkGeo, {
+            color: cols[i % 3], unlit: true, outlineWidth: 0.014
+          });
+          m.visible = false;
+          this.group.add(m);
+          this.sparks.push({ mesh: m, life: 0, maxLife: 0.4, vel: [0, 0, 0] });
+        }
+        this.sparkCursor = 0;
+
+        // 地面涂鸦胎痕池
+        this.skids = [];
+        for (let i = 0; i < 70; i++) {
+          const m = new Mesh(skidGeo, {
+            color: [0.05, 0.02, 0.09], unlit: true, noOutline: true
+          });
+          m.visible = false;
+          this.group.add(m);
+          this.skids.push({ mesh: m, life: 0 });
+        }
+        this.skidCursor = 0;
+      }
+
+      spawnSmoke(pos, vel, size = 0.22) {
+        const s = this.smokes[this.smokeCursor];
+        this.smokeCursor = (this.smokeCursor + 1) % this.smokes.length;
+        s.life = s.maxLife = 0.45 + Math.random() * 0.28;
+        s.vel[0] = vel[0] + (Math.random() - 0.5) * 2.2;
+        s.vel[1] = 1.2 + Math.random() * 1.4;
+        s.vel[2] = vel[2] + (Math.random() - 0.5) * 2.2;
+        s.baseSize = size;
+        s.mesh.setPos(pos[0], pos[1], pos[2]).setScale(size);
+        s.mesh.visible = true;
+      }
+
+      spawnSpark(pos, vel) {
+        const p = this.sparks[this.sparkCursor];
+        this.sparkCursor = (this.sparkCursor + 1) % this.sparks.length;
+        p.life = p.maxLife = 0.24 + Math.random() * 0.22;
+        p.vel[0] = vel[0] + (Math.random() - 0.5) * 5.5;
+        p.vel[1] = 2.0 + Math.random() * 4.2;
+        p.vel[2] = vel[2] + (Math.random() - 0.5) * 5.5;
+        p.mesh.setPos(pos[0], pos[1], pos[2]).setScale(1);
+        p.mesh.visible = true;
+      }
+
+      spawnSkid(pos, yaw, pitch) {
+        const k = this.skids[this.skidCursor];
+        this.skidCursor = (this.skidCursor + 1) % this.skids.length;
+        k.life = 3.8;
+        k.mesh.setPos(pos[0], pos[1] + 0.035, pos[2]).setRot(pitch, yaw, 0).setScale(1);
+        k.mesh.visible = true;
+      }
+
+      update(dt) {
+        for (const s of this.smokes) {
+          if (s.life <= 0) continue;
+          s.life -= dt;
+          if (s.life <= 0) { s.mesh.visible = false; continue; }
+          const t = 1 - s.life / s.maxLife;
+          s.mesh.position[0] += s.vel[0] * dt;
+          s.mesh.position[1] += s.vel[1] * dt;
+          s.mesh.position[2] += s.vel[2] * dt;
+          s.vel[0] *= 0.94; s.vel[2] *= 0.94;
+          const sc = s.baseSize * (1.0 + t * 2.1) * (1.0 - t * 0.72);
+          s.mesh.setScale(Math.max(0.01, sc));
+        }
+
+        for (const p of this.sparks) {
+          if (p.life <= 0) continue;
+          p.life -= dt;
+          if (p.life <= 0) { p.mesh.visible = false; continue; }
+          p.vel[1] -= 14.0 * dt;
+          p.mesh.position[0] += p.vel[0] * dt;
+          p.mesh.position[1] += p.vel[1] * dt;
+          p.mesh.position[2] += p.vel[2] * dt;
+          const yaw = Math.atan2(-p.vel[0], -p.vel[2]);
+          const pitch = Math.atan2(p.vel[1], Math.hypot(p.vel[0], p.vel[2]) + 1e-4);
+          p.mesh.setRot(pitch, yaw, 0).setScale(p.life / p.maxLife);
+        }
+
+        for (const k of this.skids) {
+          if (k.life <= 0) continue;
+          k.life -= dt;
+          if (k.life <= 0) k.mesh.visible = false;
+        }
+      }
+    }
+
+    /* =========================================================================
+       8. 2D Canvas JOJO 漫画特效层（集中线 Speedlines + 动态拟声词 + 暂停经典条）
+       ========================================================================= */
+    class MangaOverlay2D {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext("2d");
+        this.sfxPool = [];
+        this.spawnTimer = 0;
+
+        // 预设放射集中线种子
+        this.lines = [];
+        for (let i = 0; i < 64; i++) {
+          this.lines.push({
+            ang: (i / 64) * Math.PI * 2 + (Math.random() - 0.5) * 0.06,
+            len: 0.14 + Math.random() * 0.24,
+            thick: 1.5 + Math.random() * 4.5,
+            phase: Math.random() * 10
+          });
+        }
+      }
+
+      spawnSFX(text, style, w, h) {
+        const leftSide = Math.random() < 0.5;
+        const x = leftSide ? (w * (0.08 + Math.random() * 0.14)) : (w * (0.76 + Math.random() * 0.14));
+        const y = h * (0.24 + Math.random() * 0.42);
+        this.sfxPool.push({
+          text,
+          x,
+          y,
+          vx: (leftSide ? -1 : 1) * (10 + Math.random() * 18),
+          vy: -22 - Math.random() * 24,
+          rot: (leftSide ? -1 : 1) * (0.12 + Math.random() * 0.18),
+          size: style.size * (w < 700 ? 0.68 : 1.0),
+          fill: style.fill,
+          stroke: style.stroke,
+          life: style.life,
+          maxLife: style.life,
+          jitter: style.jitter
+        });
+        if (this.sfxPool.length > 8) this.sfxPool.shift();
+      }
+
+      updateAndDraw(dt, state, paused, time) {
+        const ctx = this.ctx;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = this.canvas.width / dpr;
+        const h = this.canvas.height / dpr;
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        // 1. 加速或漂移时爆发四周漫画集中线（Speedlines）
+        const speedNorm = clamp((Math.abs(state.speed) - 10) / 22, 0, 1);
+        const linePower = clamp(speedNorm * 0.55 + state.boostVisual * 0.78 + state.driftIntensity * 0.75, 0, 1);
+        if (linePower > 0.06) {
+          const cx = w * 0.5, cy = h * 0.5;
+          const maxR = Math.hypot(cx, cy) * 1.06;
+          ctx.save();
+          ctx.translate(cx, cy);
+          for (let i = 0; i < this.lines.length; i++) {
+            const L = this.lines[i];
+            const flicker = Math.sin(time * 28.0 + L.phase);
+            if (flicker < 0.25 - linePower * 0.85) continue;
+            const innerR = maxR * (1.0 - (L.len * (0.45 + linePower * 0.85)));
+            const a = L.ang + Math.sin(time * 18 + i) * 0.008;
+            const spread = (L.thick * (0.6 + linePower * 0.9)) / maxR;
+
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+            ctx.lineTo(Math.cos(a - spread) * maxR, Math.sin(a - spread) * maxR);
+            ctx.lineTo(Math.cos(a + spread) * maxR, Math.sin(a + spread) * maxR);
+            ctx.closePath();
+
+            if (i % 5 === 0 && state.driftIntensity > 0.2) {
+              ctx.fillStyle = `rgba(0, 240, 255, ${0.42 * linePower})`;
+            } else if (i % 4 === 0 && state.boostVisual > 0.2) {
+              ctx.fillStyle = `rgba(255, 224, 51, ${0.45 * linePower})`;
+            } else {
+              ctx.fillStyle = `rgba(12, 5, 22, ${0.58 * linePower})`;
+            }
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 2. 动态生成与绘制 JOJO 标志性漫画拟声词
+        if (!paused) {
+          this.spawnTimer -= dt;
+          if (this.spawnTimer <= 0) {
+            if (state.isDrifting) {
+              this.spawnSFX("ギュイイイイン!!", { fill: "#00f0ff", stroke: "#09040f", size: 32, life: 0.95, jitter: 3.5 }, w, h);
+              this.spawnTimer = 0.42;
+            } else if (state.isBoosting) {
+              this.spawnSFX("ズキューン!!", { fill: "#ffe033", stroke: "#09040f", size: 36, life: 0.85, jitter: 3.0 }, w, h);
+              this.spawnTimer = 0.46;
+            } else if (Math.abs(state.speed) > 12.5) {
+              this.spawnSFX("ドドドド", { fill: "#ff2a85", stroke: "#09040f", size: 34, life: 1.1, jitter: 2.2 }, w, h);
+              this.spawnTimer = 0.72;
+            } else {
+              this.spawnSFX("ゴゴゴゴ", { fill: "#c85cff", stroke: "#09040f", size: 32, life: 1.5, jitter: 1.5 }, w, h);
+              this.spawnTimer = 1.25;
+            }
+          }
+          for (let i = this.sfxPool.length - 1; i >= 0; i--) {
+            const p = this.sfxPool[i];
+            p.life -= dt;
+            if (p.life <= 0) { this.sfxPool.splice(i, 1); continue; }
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+          }
+        }
+
+        for (const p of this.sfxPool) {
+          const alpha = clamp(Math.min(p.life * 3.0, (p.maxLife - p.life) * 6.0), 0, 1);
+          const jx = paused ? 0 : (Math.random() - 0.5) * p.jitter * 2;
+          const jy = paused ? 0 : (Math.random() - 0.5) * p.jitter * 2;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(p.x + jx, p.y + jy);
+          ctx.rotate(p.rot);
+          ctx.transform(1, 0, -0.22, 1, 0, 0); // JOJO 斜切张力感
+          ctx.font = `900 ${Math.round(p.size)}px "Hiragino Kaku Gothic Std", "Impact", "Arial Black", "Meiryo", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineJoin = "round";
+          // 厚重黑色硬阴影
+          ctx.fillStyle = "#09040f";
+          ctx.fillText(p.text, 5, 5);
+          // 粗墨描边
+          ctx.lineWidth = 7;
+          ctx.strokeStyle = p.stroke;
+          ctx.strokeText(p.text, 0, 0);
+          // 高饱和内填
+          ctx.fillStyle = p.fill;
+          ctx.fillText(p.text, 0, 0);
+          ctx.restore();
+        }
+
+        // 3. 漫画画格细黑边装饰
+        ctx.strokeStyle = "#09040f";
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, w - 8, h - 8);
+
+        // 4. 暂停时的经典 JOJO「PAUSED / ◄ TO BE CONTINUED」装饰条
+        if (paused) {
+          // 淡淡复古漫画定格色调暗角
+          ctx.fillStyle = "rgba(42, 24, 14, 0.22)";
+          ctx.fillRect(0, 0, w, h);
+
+          const bw = Math.min(340, w * 0.72);
+          const bh = 66;
+          const bx = w - bw - 26;
+          const by = h - bh - 78;
+
+          ctx.save();
+          ctx.translate(bx, by);
+          // 经典左指箭头漫画条
+          ctx.beginPath();
+          ctx.moveTo(0, bh * 0.5);
+          ctx.lineTo(36, 0);
+          ctx.lineTo(bw, 0);
+          ctx.lineTo(bw - 14, bh);
+          ctx.lineTo(36, bh);
+          ctx.closePath();
+
+          ctx.fillStyle = "#09040f";
+          ctx.save();
+          ctx.translate(7, 7);
+          ctx.fill();
+          ctx.restore();
+
+          const grad = ctx.createLinearGradient(0, 0, bw, 0);
+          grad.addColorStop(0, "#ffe033");
+          grad.addColorStop(1, "#ff9d00");
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "#09040f";
+          ctx.stroke();
+
+          ctx.fillStyle = "#09040f";
+          ctx.font = '900 13px "Impact", "Arial Black", sans-serif';
+          ctx.fillText("⏸ PAUSED  //  PRESS P TO RESUME", 48, 22);
+          ctx.font = 'italic 900 24px "Impact", "Arial Black", sans-serif';
+          ctx.fillText("◄ TO BE CONTINUED", 44, 50);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    /* =========================================================================
+       9. 主程序初始化、玩家操控与加速漂移物理循环
+       ========================================================================= */
+    function initApp() {
+      const glCanvas = document.getElementById("glCanvas");
+      const fxCanvas = document.getElementById("fxCanvas");
+      const errBox = document.getElementById("errBox");
+      const errMsg = document.getElementById("errMsg");
+
+      let renderer;
+      try {
+        renderer = new WebGLRenderer(glCanvas);
+      } catch (err) {
+        errMsg.textContent = err.message;
+        errBox.style.display = "flex";
+        return;
+      }
+
+      const gl = renderer.gl;
+      const scene = new Node3D();
+      const overlay = new MangaOverlay2D(fxCanvas);
+      const road = new InfiniteRoad(gl, scene);
+      const rig = buildPelicanBikeRig(gl);
+      const fx3d = new FXPool3D(gl, scene);
+
+      scene.add(rig.root);
+
+      // UI 元素引用
+      const elSpeed = document.getElementById("speedNum");
+      const elBadge = document.getElementById("stateBadge");
+      const elChargePct = document.getElementById("chargePct");
+      const elMeterFill = document.getElementById("meterFill");
+      const elDist = document.getElementById("distNum");
+      const elCamLabel = document.getElementById("camLabel");
+      const elOffroad = document.getElementById("offroadWarn");
+      const btnPause = document.getElementById("btnPause");
+      const btnCam = document.getElementById("btnCam");
+      const btnReset = document.getElementById("btnReset");
+
+      // 响应式画布尺寸同步
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.floor(window.innerWidth * dpr);
+        const h = Math.floor(window.innerHeight * dpr);
+        if (glCanvas.width !== w || glCanvas.height !== h) {
+          glCanvas.width = w; glCanvas.height = h;
+          fxCanvas.width = w; fxCanvas.height = h;
+        }
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      // 输入状态
+      const keys = { w: false, a: false, s: false, d: false, space: false };
+
+      // 游戏与物理状态
+      const CAM_MODES = ["追尾", "侧前特写", "环绕展示"];
+      const state = {
+        paused: false,
+        camMode: 0,
+        userCamYaw: 0,
+        userCamPitch: 0,
+        orbitAngle: 0.65,
+        orbitZoom: 1.0,
+
+        x: 0, y: 0, z: 0,
+        heading: 0,          // 行驶航向（0 朝向 -Z）
+        pitch: 0,            // 路面坡度俯仰
+        speed: 11.5,         // 初始以舒适巡航速度出发，打开即可看到流畅骑行动画！
+        steerAngle: 0,       // 前叉转向角
+        leanAngle: 0,        // 车身压弯侧倾角
+        wheelAngle: 0,       // 车轮累计旋转弧度
+        crankAngle: 0,       // 曲柄累计旋转弧度
+
+        isBoosting: false,
+        boostVisual: 0,
+        isDrifting: false,
+        driftDir: 1,         // +1 左漂, -1 右漂
+        driftSlip: 0,        // 车尾甩尾偏航角
+        driftIntensity: 0,
+        driftCharge: 0,      // 漂移蓄力（释放出弯加速）
+        miniTurbo: 0,
+
+        roadNodeIdx: 12,
+        travelDist: 0,
+        offroadTimer: 0,
+        fxEmitAccum: 0
+      };
+
+      // 相机平滑状态
+      const cam = {
+        pos: [0, 3.2, 6.2],
+        target: [0, 1.3, -2],
+        fov: (60 * Math.PI) / 180
+      };
+
+      const env = {
+        sunDir: Vec3.norm([0.38, 0.24, -0.90]),
+        lightDir: Vec3.norm([0.48, 0.72, 0.50]),
+        fogColor: [0.88, 0.42, 0.48],
+        time: 0,
+        boostVisual: 0
+      };
+
+      // 切换暂停
+      function togglePause() {
+        state.paused = !state.paused;
+        btnPause.classList.toggle("is-paused", state.paused);
+        btnPause.innerHTML = state.paused ? "<span>▶ 继续 (P)</span>" : "<span>⏸ 暂停 (P)</span>";
+      }
+
+      // 切换视角
+      function cycleCamera() {
+        state.camMode = (state.camMode + 1) % CAM_MODES.length;
+        state.userCamYaw = 0;
+        state.userCamPitch = 0;
+        elCamLabel.textContent = CAM_MODES[state.camMode];
+      }
+
+      // 一键回正到当前道路中心
+      function resetToRoad() {
+        const s = road.sampleAt(state.x, state.z, state.roadNodeIdx);
+        state.x = s.x;
+        state.y = s.y;
+        state.z = s.z;
+        state.heading = s.yaw;
+        state.pitch = s.pitch;
+        state.driftSlip = 0;
+        state.isDrifting = false;
+        state.driftIntensity = 0;
+        state.leanAngle = 0;
+        state.speed = Math.max(state.speed, 8.0);
+      }
+
+      btnPause.addEventListener("click", togglePause);
+      btnCam.addEventListener("click", cycleCamera);
+      btnReset.addEventListener("click", resetToRoad);
+
+      // 键盘监听（兼容 WSAD + 方向键 + Space + P/C/R）
+      function setKey(e, down) {
+        const k = e.key.toLowerCase();
+        if (k === "w" || e.key === "ArrowUp") keys.w = down;
+        else if (k === "s" || e.key === "ArrowDown") keys.s = down;
+        else if (k === "a" || e.key === "ArrowLeft") keys.a = down;
+        else if (k === "d" || e.key === "ArrowRight") keys.d = down;
+        else if (e.code === "Space" || k === " ") {
+          e.preventDefault();
+          keys.space = down;
+        } else if (down) {
+          if (k === "p") togglePause();
+          else if (k === "c") cycleCamera();
+          else if (k === "r") resetToRoad();
+        }
+      }
+      window.addEventListener("keydown", (e) => setKey(e, true));
+      window.addEventListener("keyup", (e) => setKey(e, false));
+      window.addEventListener("blur", () => {
+        keys.w = keys.a = keys.s = keys.d = keys.space = false;
+      });
+
+      // 触控按键绑定
+      document.querySelectorAll(".touch-btn").forEach((btn) => {
+        const k = btn.getAttribute("data-key");
+        const onStart = (ev) => { ev.preventDefault(); keys[k] = true; btn.classList.add("active"); };
+        const onEnd = (ev) => { ev.preventDefault(); keys[k] = false; btn.classList.remove("active"); };
+        btn.addEventListener("touchstart", onStart, { passive: false });
+        btn.addEventListener("touchend", onEnd, { passive: false });
+        btn.addEventListener("touchcancel", onEnd, { passive: false });
+        btn.addEventListener("mousedown", onStart);
+        btn.addEventListener("mouseup", onEnd);
+        btn.addEventListener("mouseleave", onEnd);
+      });
+
+      // 鼠标/单指拖拽调整镜头角度 + 滚轮缩放
+      let dragging = false, lastMX = 0, lastMY = 0;
+      glCanvas.addEventListener("mousedown", (e) => { dragging = true; lastMX = e.clientX; lastMY = e.clientY; });
+      window.addEventListener("mouseup", () => { dragging = false; });
+      window.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastMX;
+        const dy = e.clientY - lastMY;
+        lastMX = e.clientX; lastMY = e.clientY;
+        if (state.camMode === 2) {
+          state.orbitAngle -= dx * 0.008;
+          state.userCamPitch = clamp(state.userCamPitch + dy * 0.006, -0.45, 0.75);
+        } else {
+          state.userCamYaw = clamp(state.userCamYaw - dx * 0.006, -1.35, 1.35);
+          state.userCamPitch = clamp(state.userCamPitch + dy * 0.005, -0.35, 0.55);
+        }
+      });
+      glCanvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        state.orbitZoom = clamp(state.orbitZoom + e.deltaY * 0.0008, 0.55, 1.85);
+      }, { passive: false });
+
+      glCanvas.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 1) {
+          dragging = true;
+          lastMX = e.touches[0].clientX;
+          lastMY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      glCanvas.addEventListener("touchmove", (e) => {
+        if (!dragging || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - lastMX;
+        const dy = e.touches[0].clientY - lastMY;
+        lastMX = e.touches[0].clientX; lastMY = e.touches[0].clientY;
+        if (state.camMode === 2) state.orbitAngle -= dx * 0.009;
+        else state.userCamYaw = clamp(state.userCamYaw - dx * 0.007, -1.35, 1.35);
+      }, { passive: true });
+      glCanvas.addEventListener("touchend", () => { dragging = false; });
+
+      /* ---------- 核心物理与操控步进 ---------- */
+      function stepPhysics(dt) {
+        env.time += dt;
+
+        // 采样当前路面信息
+        const roadInfo = road.sampleAt(state.x, state.z, state.roadNodeIdx);
+        state.roadNodeIdx = roadInfo.idx;
+        const absLat = Math.abs(roadInfo.lat);
+        const isOffroad = absLat > ROAD_HALF_WIDTH + 1.25;
+
+        const steerInput = (keys.a ? 1 : 0) - (keys.d ? 1 : 0); // +1 左转, -1 右转
+        const wantBoost = keys.space;
+        const wantS = keys.s;
+
+        // 漂移判定：按住空格加速时按下 S，或者高速(>11.5m/s)时按下 S 即可丝滑切入甩尾漂移！
+        const canDrift = state.speed > 9.5 && (wantBoost || state.speed > 13.0 || state.isDrifting);
+        const wasDrifting = state.isDrifting;
+        state.isDrifting = wantS && canDrift;
+
+        // 刚进入漂移时确定甩尾方向（优先玩家转向，其次弯道方向）
+        if (state.isDrifting && !wasDrifting) {
+          if (steerInput !== 0) state.driftDir = steerInput;
+          else if (Math.abs(roadInfo.curv) > 0.004) state.driftDir = roadInfo.curv > 0 ? 1 : -1;
+          else state.driftDir = state.driftDir || 1;
+        }
+
+        // 结束漂移时若蓄力充足，触发爽快出弯提速（Mini-Turbo）
+        if (!state.isDrifting && wasDrifting && state.driftCharge > 0.35) {
+          state.miniTurbo = Math.min(1.4, 0.55 + state.driftCharge * 0.85);
+        }
+
+        if (state.miniTurbo > 0) state.miniTurbo = Math.max(0, state.miniTurbo - dt);
+        state.isBoosting = wantBoost || state.miniTurbo > 0;
+
+        // 加速度与极速计算
+        const normalMax = 16.8;  // ~60 km/h
+        const boostMax  = 29.5;  // ~106 km/h
+        let maxSpd = state.isBoosting ? boostMax : normalMax;
+        if (state.isDrifting) maxSpd *= 0.90;
+        if (isOffroad) maxSpd *= 0.58;
+
+        if (state.isDrifting) {
+          // 漂移中维持高速滑行，按住空格时持续喷射推进
+          const driftTarget = wantBoost ? boostMax * 0.88 : Math.max(11.5, state.speed * 0.985);
+          state.speed = lerp(state.speed, Math.min(driftTarget, maxSpd), dt * 2.2);
+          state.driftCharge = clamp(state.driftCharge + dt * 0.52, 0, 1);
+        } else {
+          state.driftCharge = Math.max(0, state.driftCharge - dt * 0.9);
+          if (state.isBoosting) {
+            state.speed += (wantBoost ? 20.5 : 14.0) * dt;
+          } else if (keys.w) {
+            state.speed += 11.5 * dt;
+          } else if (wantS) {
+            // 常态按 S 刹车，刹停后缓慢倒车
+            if (state.speed > 0.2) state.speed -= 22.0 * dt;
+            else state.speed = Math.max(-4.5, state.speed - 6.5 * dt);
+          } else {
+            // 温和空气/滚阻滑行
+            state.speed *= Math.pow(0.55, dt);
+            if (Math.abs(state.speed) < 0.08) state.speed = 0;
+          }
+        }
+
+        // 偏离路面额外阻力与轻微颠簸
+        if (isOffroad) {
+          state.speed *= Math.pow(0.45, dt);
+          state.offroadTimer += dt;
+        } else {
+          state.offroadTimer = 0;
+        }
+        state.speed = clamp(state.speed, -4.8, maxSpd);
+
+        // 转向与漂移甩尾航向角动力学
+        const speedFactor = clamp(Math.abs(state.speed) / 6.0, 0, 1);
+        const revSign = state.speed >= 0 ? 1 : -1;
+
+        let yawRate = 0;
+        if (state.isDrifting) {
+          // 漂移中可通过 A/D 精准微调切弯弧度（同向加大内切，反向外扩控弯）
+          if (steerInput !== 0 && steerInput !== state.driftDir) {
+            yawRate = state.driftDir * 0.52 + steerInput * 0.35;
+          } else {
+            yawRate = state.driftDir * (1.18 + (steerInput === state.driftDir ? 0.58 : 0.0));
+          }
+        } else {
+          const highSpdDamp = 1.0 / (1.0 + Math.abs(state.speed) * 0.032);
+          yawRate = steerInput * 1.85 * speedFactor * highSpdDamp * revSign;
+        }
+
+        state.heading += yawRate * dt;
+
+        // 沿速度航向推进世界坐标
+        const fwdX = -Math.sin(state.heading);
+        const fwdZ = -Math.cos(state.heading);
+        state.x += fwdX * state.speed * dt;
+        state.z += fwdZ * state.speed * dt;
+        state.travelDist += Math.max(0, state.speed) * dt;
+
+        // 防止彻底冲出世界边际（超过 26m 时柔和拉回）
+        const postRoad = road.sampleAt(state.x, state.z, state.roadNodeIdx);
+        state.roadNodeIdx = postRoad.idx;
+        if (Math.abs(postRoad.lat) > 22.0) {
+          const pull = Math.sign(postRoad.lat) * (Math.abs(postRoad.lat) - 22.0) * 0.35;
+          state.x -= Math.cos(postRoad.yaw) * pull;
+          state.z += Math.sin(postRoad.yaw) * pull;
+        }
+
+        // 贴合路面高度与坡度（偏离路面加一点漫画颠簸感）
+        const bump = isOffroad ? Math.sin(env.time * 34.0) * 0.075 * speedFactor : 0;
+        state.y = lerp(state.y, postRoad.y + bump, clamp(dt * 18, 0, 1));
+        state.pitch = lerp(state.pitch, postRoad.pitch * Math.cos(state.heading - postRoad.yaw), clamp(dt * 10, 0, 1));
+
+        // 漂移侧滑角、前轮反打与车身帅气压弯侧倾
+        const targetSlip = state.isDrifting
+          ? state.driftDir * (0.50 + (steerInput === state.driftDir ? 0.16 : -0.10))
+          : 0;
+        state.driftSlip = lerp(state.driftSlip, targetSlip, clamp(dt * 7.5, 0, 1));
+        state.driftIntensity = lerp(state.driftIntensity, state.isDrifting ? 1 : 0, clamp(dt * 9.0, 0, 1));
+        state.boostVisual = lerp(state.boostVisual, state.isBoosting ? 1 : 0, clamp(dt * 6.5, 0, 1));
+        env.boostVisual = state.boostVisual;
+
+        // 前叉转向角：漂移时自然反打（Counter-Steer），常态顺打转向
+        const targetSteer = state.isDrifting
+          ? (-state.driftDir * 0.34 + steerInput * 0.18)
+          : (steerInput * (0.46 / (1 + Math.abs(state.speed) * 0.04)));
+        state.steerAngle = lerp(state.steerAngle, targetSteer, clamp(dt * 12, 0, 1));
+
+        // 压弯侧倾（左转正 Roll 向左压，右转负 Roll 向右压）
+        const targetLean = state.isDrifting
+          ? state.driftDir * 0.42
+          : clamp(yawRate * 0.24 * clamp(state.speed / 12, 0, 1.2), -0.36, 0.36);
+        state.leanAngle = lerp(state.leanAngle, targetLean, clamp(dt * 8.5, 0, 1));
+
+        // 车轮严格绕各自车轴滚动：Δθ = -v * dt / R（右手系绕 +X 负向滚动对应向 -Z 前进）
+        const wheelDelta = -(state.speed * dt) / WHEEL_RADIUS;
+        state.wheelAngle += wheelDelta;
+        // 曲柄严格与行驶同步（冲刺时换挡高踏频，绝不空转穿模）
+        const crankRatio = state.isBoosting ? 0.72 : 0.56;
+        state.crankAngle += wheelDelta * crankRatio;
+
+        // 漂移 & 冲刺后轮粒子（火花 + 赛璐珞烟雾 + 地面涂鸦胎痕）
+        const visualHeading = state.heading + state.driftSlip;
+        const rearWX = state.x + Math.sin(visualHeading) * 0.60;
+        const rearWZ = state.z + Math.cos(visualHeading) * 0.60;
+
+        if (state.isDrifting || (state.isBoosting && state.speed > 18)) {
+          state.fxEmitAccum += dt * (state.isDrifting ? 52 : 18);
+          while (state.fxEmitAccum >= 1.0) {
+            state.fxEmitAccum -= 1.0;
+            const backVel = [-fwdX * state.speed * 0.35, 0, -fwdZ * state.speed * 0.35];
+            if (state.isDrifting) {
+              fx3d.spawnSmoke([rearWX, state.y + 0.16, rearWZ], backVel, 0.24);
+              fx3d.spawnSpark([rearWX, state.y + 0.08, rearWZ], backVel);
+              fx3d.spawnSkid([rearWX, state.y, rearWZ], state.heading, state.pitch);
+            } else {
+              fx3d.spawnSmoke([rearWX, state.y + 0.14, rearWZ], backVel, 0.15);
+            }
+          }
+        }
+
+        fx3d.update(dt);
+        road.updateStream(state.roadNodeIdx);
+
+        // 同步 3D 自行车与鹈鹕姿态
+        rig.root.setPos(state.x, state.y, state.z);
+        rig.root.setRot(0, visualHeading, 0);
+        rig.updateRig(state, env.time);
+
+        // 偏离路面提示
+        elOffroad.classList.toggle("show", isOffroad);
+      }
+
+      /* ---------- 三种镜头视角实时更新 ---------- */
+      function updateCamera(dt) {
+        const visualHeading = state.heading + state.driftSlip * 0.55;
+        let desiredPos, desiredTarget, targetFov = 58;
+
+        if (state.camMode === 0) {
+          // 1. 追尾游戏视角（含速度 FOV 爆发 & 漂移横摆动感）
+          const camYaw = visualHeading + state.userCamYaw;
+          const dist = (5.4 + state.boostVisual * 0.85) * state.orbitZoom;
+          const height = 2.45 + state.userCamPitch * 2.2 - state.boostVisual * 0.18;
+          desiredPos = [
+            state.x + Math.sin(camYaw) * dist,
+            state.y + height,
+            state.z + Math.cos(camYaw) * dist
+          ];
+          desiredTarget = [
+            state.x - Math.sin(state.heading) * 3.2,
+            state.y + 1.38,
+            state.z - Math.cos(state.heading) * 3.2
+          ];
+          targetFov = 58 + state.boostVisual * 14 + state.driftIntensity * 5;
+        } else if (state.camMode === 1) {
+          // 2. 侧前特写观察视角（清晰检视车轮轴转、双脚紧贴踏板与完整车架）
+          const sideYaw = state.heading + state.driftSlip + 1.05 + state.userCamYaw;
+          const dist = 3.15 * state.orbitZoom;
+          desiredPos = [
+            state.x + Math.sin(sideYaw) * dist,
+            state.y + 1.35 + state.userCamPitch * 1.4,
+            state.z + Math.cos(sideYaw) * dist
+          ];
+          desiredTarget = [state.x, state.y + 0.92, state.z];
+          targetFov = 48;
+        } else {
+          // 3. 环绕展示视角（自动优雅环绕，支持鼠标任意拖拽检视细节）
+          if (!state.paused && !dragging) state.orbitAngle += dt * 0.48;
+          const ang = state.heading + state.orbitAngle;
+          const dist = 3.65 * state.orbitZoom;
+          desiredPos = [
+            state.x + Math.sin(ang) * dist,
+            state.y + 1.65 + state.userCamPitch * 1.8,
+            state.z + Math.cos(ang) * dist
+          ];
+          desiredTarget = [state.x, state.y + 0.96, state.z];
+          targetFov = 50;
+        }
+
+        const followRate = state.paused ? 14 : (state.camMode === 0 ? 9.5 : 13.0);
+        const alpha = clamp(dt * followRate, 0, 1);
+        cam.pos = Vec3.lerp(cam.pos, desiredPos, alpha);
+        cam.target = Vec3.lerp(cam.target, desiredTarget, alpha);
+        cam.fov = lerp(cam.fov, (targetFov * Math.PI) / 180, clamp(dt * 6.0, 0, 1));
+      }
+
+      /* ---------- 更新 HUD 仪表 ---------- */
+      function updateHUD() {
+        const kmh = Math.round(Math.abs(state.speed) * 3.6);
+        elSpeed.textContent = kmh;
+        elDist.textContent = Math.floor(state.travelDist) + " m";
+
+        const chargeVal = state.isDrifting
+          ? state.driftCharge
+          : (state.isBoosting ? clamp(0.4 + state.boostVisual * 0.6, 0, 1) : state.driftCharge);
+        const pct = Math.round(chargeVal * 100);
+        elChargePct.textContent = pct + "%";
+        elMeterFill.style.width = pct + "%";
+
+        elBadge.className = "state-badge";
+        if (state.paused) {
+          elBadge.textContent = "⏸ PAUSED";
+          elBadge.classList.add("paused");
+        } else if (state.isDrifting) {
+          elBadge.textContent = "🔥 DRIFT!!";
+          elBadge.classList.add("drift");
+        } else if (state.isBoosting) {
+          elBadge.textContent = "⚡ TURBO!!";
+          elBadge.classList.add("boost");
+        } else if (state.speed < -0.2) {
+          elBadge.textContent = "REVERSE";
+        } else {
+          elBadge.textContent = "CRUISE";
+        }
+      }
+
+      // 初始化首帧姿态与相机
+      rig.root.setPos(state.x, state.y, state.z);
+      rig.updateRig(state, 0);
+      cam.pos = [0, 2.6, 5.8];
+      cam.target = [0, 1.35, -3.0];
+
+      // 主渲染循环
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const rawDt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        if (!state.paused) {
+          stepPhysics(rawDt);
+        }
+        // 即使暂停时也允许环绕视角拖拽平滑查看细节
+        updateCamera(rawDt);
+        updateHUD();
+
+        renderer.render(scene, cam, env);
+        overlay.updateAndDraw(rawDt, state, state.paused, env.time);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // 严格在 window.onload 后启动 3D 渲染与动画循环
+    window.onload = initApp;
+  })();
+  </script>
+</body>
+</html>
